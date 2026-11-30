@@ -27,6 +27,8 @@ jobs:
     - name: Prepare master libnx
       run: |
         git clone https://github.com/switchbrew/libnx
+        # Pinned: libnx master after 2026-11-25 breaks the build (service.h). Move this date forward once it's fixed.
+        git -C libnx checkout "$(git -C libnx rev-list -n1 --before='2026-11-25T00:00:00Z' master)"
         make -C libnx/
         cp -r libnx/nx/external/bsd/include libnx/nx
     
