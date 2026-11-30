@@ -1,3 +1,4 @@
+#include <ul/nxdash/nxdash_Config.hpp>
 #include <ul/menu/ui/ui_MenuApplication.hpp>
 #include <ul/menu/smi/smi_Commands.hpp>
 
@@ -317,6 +318,11 @@ namespace ul::menu::ui {
 
     void MenuApplication::StartPlayBgm() {
         const auto &bgm = this->GetCurrentMenuBgm();
+        // NX Dash: menu music can be turned off (music=0) and plays quietly by default (music_volume, 0-100)
+        if(!nxdash::On("music")) {
+            return;
+        }
+        Mix_VolumeMusic((MIX_MAX_VOLUME * std::clamp(nxdash::Value("music_volume", 35), 0, 100)) / 100);
         if(bgm.bgm != nullptr) {
             const int loops = bgm.bgm_loop ? -1 : 1;
             if(bgm.bgm_fade_in_ms > 0) {

@@ -1033,7 +1033,10 @@ namespace ul::menu::ui {
             FillRR(drawer, { 0x14, 0x16, 0x1E, a((double)body_alpha) }, x, y, w, h, r);
             FillRR(drawer, { 0xFF, 0xFF, 0xFF, a(16.0) }, x, y, w, h, r);
             if(w > 2 * r + 8) {
+                // Lit top edge, a fainter second line under it, and a soft inner shadow at the bottom
                 drawer->RenderRectangleFill({ 0xFF, 0xFF, 0xFF, a(70.0) }, x + r, y + 1, w - 2 * r, 1);
+                drawer->RenderRectangleFill({ 0xFF, 0xFF, 0xFF, a(22.0) }, x + r, y + 2, w - 2 * r, 1);
+                drawer->RenderRectangleFill({ 0x00, 0x00, 0x00, a(56.0) }, x + r, y + h - 2, w - 2 * r, 2);
             }
         }
 
@@ -1705,6 +1708,17 @@ namespace ul::menu::ui {
         if(this->shelf_sheen < 1.0) {
             this->shelf_sheen = std::min(1.0, this->shelf_sheen + this->fx_dt / 0.75);
         }
+        // A quiet shine passes again every few seconds while you stay on a game
+        if((settled > 0.95) && !this->saver_on && !this->sheet_open) {
+            this->resheen_t += this->fx_dt;
+            if((this->resheen_t > 7.0) && (this->shelf_sheen >= 1.0)) {
+                this->resheen_t = 0.0;
+                this->shelf_sheen = 0.0;
+            }
+        }
+        else {
+            this->resheen_t = 0.0;
+        }
 
         // A pool of light on the floor the cases stand on
         if(g_Glow != nullptr) {
@@ -1845,8 +1859,15 @@ namespace ul::menu::ui {
                     drawer->RenderTexture(icon->Get(), (s32)(in_x + (in_w - in_h) / 2.0), (s32)in_y, pu::ui::render::TextureRenderOptions(a, (s32)in_h, (s32)in_h, {}, {}, {}));
                     SDL_RenderSetClipRect(pu::ui::render::GetMainRenderer(), nullptr);
                     drawer->RenderRectangleFill({ 0x08, 0x09, 0x10, (u8)(a * 0.50) }, (s32)in_x, (s32)in_y, (s32)in_w, (s32)in_h);
-                    const auto art = in_w * 0.86;
-                    drawer->RenderTexture(icon->Get(), (s32)(in_x + (in_w - art) / 2.0), (s32)(in_y + (in_h - art) / 2.0), pu::ui::render::TextureRenderOptions(a, (s32)art, (s32)art, {}, {}, {}));
+                    // The focused cover is alive: it drifts and breathes a little while you stay on it
+                    const auto live = (it.pos == target_pos) ? settled * o : 0.0;
+                    const auto adx = std::sin(this->fx_time * 0.9) * 2.2 * live;
+                    const auto ady = std::cos(this->fx_time * 0.7) * 1.6 * live;
+                    const auto asc = 1.0 + 0.012 * live * (0.5 + 0.5 * std::sin(this->fx_time * 0.6));
+                    const auto art = in_w * 0.86 * asc;
+                    SDL_RenderSetClipRect(pu::ui::render::GetMainRenderer(), &clip);
+                    drawer->RenderTexture(icon->Get(), (s32)(in_x + (in_w - art) / 2.0 + adx), (s32)(in_y + (in_h - art) / 2.0 + ady), pu::ui::render::TextureRenderOptions(a, (s32)art, (s32)art, {}, {}, {}));
+                    SDL_RenderSetClipRect(pu::ui::render::GetMainRenderer(), nullptr);
                     if((it.pos == target_pos) && (this->launch_t < 0.0)) {
                         this->launch_cx = in_x + in_w / 2.0;
                         this->launch_cy = in_y + in_h / 2.0;
@@ -3950,7 +3971,7 @@ namespace ul::menu::ui {
 
         // One sheet of glass, full height
         FillRR(drawer, { 0x10, 0x12, 0x1A, alpha(215.0) }, px, py, pw, ph, 40);
-        RenderGlass(drawer, px, py, pw, ph, 40, a, 90);
+        RenderGlass(drawer, px, py, pw, ph, 34, a, 90);
 
         this->sheet_hits.clear();
         if(this->sheet_guide_open || (this->sheet_pw > 660.0)) {
@@ -4224,8 +4245,11 @@ namespace ul::menu::ui {
         const s32 sw = pu::ui::render::ScreenWidth;
         const s32 sh = pu::ui::render::ScreenHeight;
         // Oversized so the soft edges of the tiny texture stay off screen
-        const s32 ox = -sw / 8;
-        const s32 oy = -sh / 8;
+        // The colour field breathes and leans against the scroll, like light moving in a room
+        const auto drift = std::sin(this->fx_time * 0.21) * sw * 0.025 - std::clamp((double)this->shelf_target - this->shelf_s, -1.0, 1.0) * 28.0;
+        const auto lift = std::cos(this->fx_time * 0.17) * sh * 0.02;
+        const s32 ox = -sw / 8 + (s32)drift;
+        const s32 oy = -sh / 8 + (s32)lift;
         const s32 ow = sw + sw / 4;
         const s32 oh = sh + sh / 4;
         if((this->amb_prev != nullptr) && (f < 1.0)) {
@@ -4233,6 +4257,26 @@ namespace ul::menu::ui {
         }
         if(this->amb_cur != nullptr) {
             drawer->RenderTexture(this->amb_cur, ox, oy, pu::ui::render::TextureRenderOptions((u8)(strength * f), ow, oh, {}, {}, {}));
+        }
+        {
+            // The hour tints the room: warm mornings, pink dusk, blue nights
+            time_t now = ::time(nullptr);
+            struct tm lt;
+            localtime_r(&now, &lt);
+            const auto h = lt.tm_hour;
+            pu::ui::Color wash = { 0, 0, 0, 0 };
+            if((h >= 6) && (h < 10)) {
+                wash = { 0xFF, 0xB4, 0x78, 18 };
+            }
+            else if((h >= 18) && (h < 21)) {
+                wash = { 0xFF, 0x78, 0x96, 18 };
+            }
+            else if((h >= 21) || (h < 6)) {
+                wash = { 0x46, 0x5A, 0xFF, 20 };
+            }
+            if(wash.a > 0) {
+                drawer->RenderRectangleFill(wash, 0, 0, sw, sh);
+            }
         }
         // Keep the top and bottom calm so the bars and text stay readable
         EnsureShapes();
@@ -5394,7 +5438,7 @@ namespace ul::menu::ui {
         const s32 ph = (s32)(760.0 * pop);
         const s32 px = (sw - pw) / 2;
         const s32 py = (sh - ph) / 2;
-        RenderGlass(drawer, px, py, pw, ph, 36, a, 205);
+        RenderGlass(drawer, px, py, pw, ph, 34, a, 205);
         this->flip_hits.clear();
         this->flip_hits.push_back({ -1, px, py, pw, ph });
 
@@ -5712,7 +5756,7 @@ namespace ul::menu::ui {
                 FillRR(drawer, { 0xFF, 0xFF, 0xFF, al(46.0) }, x - 12, y - 12, w + 24, h + 24, 46);
                 FillRR(drawer, { 0xFF, 0xFF, 0xFF, al(235.0) }, x - 3, y - 3, w + 6, h + 6, 39);
             }
-            RenderGlass(drawer, x, y, w, h, 36, a, selected ? 235 : 190);
+            RenderGlass(drawer, x, y, w, h, 34, a, selected ? 235 : 190);
             // The game as a case front
             const s32 art = w - 110;
             const s32 ax = x + 55;
