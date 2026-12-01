@@ -1258,6 +1258,7 @@ namespace ul::menu::ui {
             }
             this->tab_u += d;
         }
+        this->NxSfx(5);
 
         // Remember where we were on this shelf
         const auto nv = (s32)this->shelf_valid.size();
@@ -2289,7 +2290,7 @@ namespace ul::menu::ui {
         if(this->bt_pending_connect ? is_connected : !is_connected) {
             this->bt_pending = false;
             g_MenuApplication->ShowNotification(nxt::Sub(nxt::T(this->bt_pending_connect ? "bt_ok" : "bt_off"), "name", this->bt_pending_name), 1800);
-            this->NxSfx(2);
+            this->NxSfx(this->bt_pending_connect ? 7 : 4);
             this->Haptic(0.5f, 180.0f, 0.04);
             return;
         }
@@ -2330,7 +2331,7 @@ namespace ul::menu::ui {
         }
         this->sheet_btl_init = false;
         this->sheet_bt_open = true;
-        this->NxSfx(2);
+        this->NxSfx(3);
     }
 
     void EntryMenu::SheetBtActivate() {
@@ -3171,7 +3172,7 @@ namespace ul::menu::ui {
         }
         util::SaveJSON(GuidePath(g_GlobalSettings.system_status.suspended_app_id, ".checks.json"), arr);
         this->GuideRefresh(true, false);
-        this->NxSfx(now_done ? 2 : 0);
+        this->NxSfx(now_done ? 7 : 0);
         this->Haptic(now_done ? 0.3f : 0.18f, 160.0f, 0.03);
     }
 
@@ -3260,6 +3261,7 @@ namespace ul::menu::ui {
         this->GuideBuildRows();
         this->sheet_hint_str.clear();
         this->sheet_guide_open = true;
+        this->NxSfx(3);
     }
 
     void EntryMenu::GuideSetTab(const s32 tab) {
@@ -3285,7 +3287,7 @@ namespace ul::menu::ui {
         }
         auto &rev = this->guide_rev.at(this->guide_sel);
         rev = (rev >= nh) ? 0 : (rev + 1);
-        this->NxSfx(2);
+        this->NxSfx((rev > 0) ? 6 : 4);
         this->Haptic(0.2f, 160.0f, 0.02);
     }
 
@@ -3293,7 +3295,7 @@ namespace ul::menu::ui {
         if(keys_down & HidNpadButton_B) {
             this->sheet_guide_open = false;
             this->sheet_hint_str.clear();
-            this->NxSfx(1);
+            this->NxSfx(4);
             return;
         }
         if(keys_down & HidNpadButton_X) {
@@ -3707,6 +3709,7 @@ namespace ul::menu::ui {
             }
             case SheetAction::Library: {
                 this->sheet_open = false;
+                this->NxSfx(4);
                 break;
             }
             case SheetAction::PlayOther:
@@ -3829,6 +3832,7 @@ namespace ul::menu::ui {
             }
             // Tapped outside the panel: back to the library
             this->sheet_open = false;
+            this->NxSfx(4);
             return;
         }
 
@@ -4542,13 +4546,17 @@ namespace ul::menu::ui {
     }
 
     void EntryMenu::NxSfx(const u32 which) {
-        if(!nxdash::On("sounds") || (which >= 3)) {
+        // 0 move · 1 not possible · 2 confirm · 3 open · 4 close · 5 shelf · 6 hint · 7 done
+        if(!nxdash::On("sounds") || (which >= NxSfxCount)) {
             return;
         }
         if(!this->nx_sfx_loaded) {
             this->nx_sfx_loaded = true;
-            static const char *const Names[3] = { "sound/NxDash/Case.wav", "sound/NxDash/End.wav", "sound/NxDash/Pick.wav" };
-            for(u32 i = 0; i < 3; i++) {
+            static const char *const Names[NxSfxCount] = {
+                "sound/NxDash/Case.wav", "sound/NxDash/End.wav", "sound/NxDash/Pick.wav", "sound/NxDash/Open.wav",
+                "sound/NxDash/Close.wav", "sound/NxDash/Shelf.wav", "sound/NxDash/Reveal.wav", "sound/NxDash/Done.wav"
+            };
+            for(u32 i = 0; i < NxSfxCount; i++) {
                 const auto path = TryGetActiveThemeResource(Names[i]);
                 this->nx_sfx[i] = path.empty() ? nullptr : pu::audio::LoadSfx(path);
             }

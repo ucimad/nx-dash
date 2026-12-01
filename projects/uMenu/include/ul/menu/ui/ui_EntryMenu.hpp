@@ -10,6 +10,9 @@
 
 namespace ul::menu::ui {
 
+    // NX Dash sound effects: move, not possible, confirm, open, close, shelf, hint, done
+    constexpr u32 NxSfxCount = 8;
+
     // Reads the game's save and stores what the guide needs (sdmc:/ulaunch/nxdash_guides/<APPID>.progress.json)
     bool NxGuideSync(const u64 app_id);
 
@@ -249,7 +252,7 @@ namespace ul::menu::ui {
             double hap_off_at = -1.0;
             void Haptic(const float amp, const float freq, const double dur, const double delay = 0.0);
             void HapticUpdate();
-            pu::audio::Sfx nx_sfx[3] = {};
+            pu::audio::Sfx nx_sfx[NxSfxCount] = {};
             bool nx_sfx_loaded = false;
             void NxSfx(const u32 which);
 
