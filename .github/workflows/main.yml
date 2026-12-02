@@ -21,8 +21,8 @@ jobs:
         sudo -n apt-get update
         sudo -n apt-get upgrade -y patch autoconf automake diffutils pkgconf fakeroot git maven file tar bzip2 zstd python3 python3-pip python-is-python3
         python -m pip install --break-system-packages requests
-        sudo -n dkp-pacman --noconfirm -U \
-          "https://wii.leseratte10.de/devkitPro/other-stuff/dkp-toolchain-vars-1.0.2-1-any.pkg.tar.xz"
+        # The old mirror for dkp-toolchain-vars went away (404): use the devkitPro repo, keep going if it's already in the image
+        sudo -n dkp-pacman --noconfirm -Sy --needed dkp-toolchain-vars || echo "dkp-toolchain-vars not installed (likely already provided by the image)"
 
     - name: Set workspace permissions
       run: chmod 777 -R "$GITHUB_WORKSPACE"
