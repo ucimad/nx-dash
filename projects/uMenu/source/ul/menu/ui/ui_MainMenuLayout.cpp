@@ -1,6 +1,7 @@
 #include <ul/menu/ui/ui_NxDashSession.hpp>
 #include <ul/menu/ui/ui_MainMenuLayout.hpp>
 #include <ul/menu/ui/ui_NxDashText.hpp>
+#include <ul/menu/ui/ui_NxIntro.hpp>
 #include <ul/menu/ui/ui_MenuApplication.hpp>
 #include <ul/fs/fs_Stdio.hpp>
 #include <ul/menu/menu_Cache.hpp>
@@ -949,6 +950,9 @@ namespace ul::menu::ui {
         this->quick_menu = QuickMenu::New();
         this->Add(this->quick_menu);
 
+        // NX Dash: the intro goes last so it covers everything, including the quick menu
+        this->Add(NxIntro::New());
+
         this->startup_tp = std::chrono::steady_clock::now();
         UL_LOG_INFO("MainMenuLayout created in %lld ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - time).count());
     }
@@ -1221,7 +1225,7 @@ namespace ul::menu::ui {
             ReloadApplicationEntryInfos(this->entry_menu->GetEntries());
         }
 
-        if(nxdash::g_Modal && !(keys_down & HidNpadButton_Minus)) {
+        if(nxdash::g_IntroActive || (nxdash::g_Modal && !(keys_down & HidNpadButton_Minus))) {
             // An NX Dash overlay is up: nothing else here should react
         }
         else if(keys_down & (HidNpadButton_Minus | HidNpadButton_Plus)) {

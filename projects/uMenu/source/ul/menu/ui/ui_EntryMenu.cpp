@@ -1,3 +1,4 @@
+#include <ul/menu/ui/ui_NxIntro.hpp>
 #include <ul/menu/ui/ui_NxDashSession.hpp>
 #include <ul/menu/bt/bt_Manager.hpp>
 #include <ctime>
@@ -1361,6 +1362,9 @@ namespace ul::menu::ui {
     }
 
     void EntryMenu::ShelfInput(const u64 keys_down, const u64 keys_held, const pu::ui::TouchPoint touch_pos) {
+        if(nxdash::g_IntroActive) {
+            return;
+        }
         if((keys_down != 0) || (keys_held != 0) || !touch_pos.IsEmpty()) {
             this->idle_t = 0.0;
             if(this->saver_on) {
@@ -3885,7 +3889,7 @@ namespace ul::menu::ui {
             return;
         }
 
-        nxdash::g_Modal = this->IsModalOpen();
+        nxdash::g_Modal = this->IsModalOpen() || nxdash::g_IntroActive;
         this->HapticUpdate();
         this->BtUpdate();
 
