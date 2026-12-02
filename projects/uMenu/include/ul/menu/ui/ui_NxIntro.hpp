@@ -44,7 +44,7 @@ namespace ul::menu::ui {
             // different after a restart, and unaffected by uMenu restarting (theme or language changes).
             static long long BootStamp() {
                 const auto up = (long long)(armTicksToNs(armGetSystemTick()) / 1000000000ull);
-                return (long long)time(nullptr) - up;
+                return (long long)::time(nullptr) - up;
             }
 
             bool AlreadyPlayedThisBoot() {
