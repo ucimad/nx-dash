@@ -3,6 +3,9 @@ name: Build uLaunch
 
 on: [push, pull_request]
 
+permissions:
+  contents: write
+
 jobs:
   uLaunch:
     runs-on: ubuntu-latest
@@ -42,3 +45,20 @@ jobs:
         name: SdOut
         path: SdOut.zip
         if-no-files-found: error
+
+    - name: Publish uMenu to the builds branch
+      if: github.event_name == 'push' && github.ref == 'refs/heads/nx-dash'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        mkdir pub
+        cp SdOut/ulaunch/bin/uMenu/main SdOut/ulaunch/bin/uMenu/main.npdm SdOut/ulaunch/bin/uMenu/romfs.bin pub/
+        cd pub
+        sha256sum main main.npdm romfs.bin > SHA256SUMS
+        echo "$GITHUB_SHA" > SOURCE_COMMIT
+        git init -q -b builds
+        git config user.name "nx-dash CI"
+        git config user.email "ci@users.noreply.github.com"
+        git add -A
+        git commit -qm "uMenu built from $GITHUB_SHA (run $GITHUB_RUN_ID)"
+        git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" builds
