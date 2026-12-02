@@ -14,6 +14,93 @@
 extern ul::menu::ui::GlobalSettings g_GlobalSettings;
 extern ul::menu::ui::MenuApplication::Ref g_MenuApplication;
 
+
+namespace {
+
+    // NX Dash: explains why the console refuses to launch an application, piece by piece
+    // (base game, update, DLC): where it is installed and whether its files are really there.
+    std::string NxDiagnoseApplication(const u64 app_id, bool &out_found_problem) {
+        using namespace ul::menu::ui;
+        out_found_problem = false;
+        std::string out;
+        NsApplicationContentMetaStatus st[32] = {};
+        s32 n = 0;
+        if(R_FAILED(nsListApplicationContentMetaStatus(app_id, 0, st, 32, &n)) || (n <= 0)) {
+            out_found_problem = true;
+            return nxt::T("diag_no_meta");
+        }
+        const bool ncm_ok = R_SUCCEEDED(ncmInitialize());
+        for(s32 i = 0; i < n; i++) {
+            const auto &m = st[i];
+            std::string kind;
+            switch(m.meta_type) {
+                case NcmContentMetaType_Application: kind = nxt::T("diag_base"); break;
+                case NcmContentMetaType_Patch: kind = nxt::T("diag_update"); break;
+                case NcmContentMetaType_AddOnContent: kind = nxt::T("diag_dlc"); break;
+                default: kind = nxt::T("diag_other"); break;
+            }
+            char ver[32];
+            snprintf(ver, sizeof(ver), " v%u", m.version >> 16);
+            std::string where;
+            switch(m.storageID) {
+                case NcmStorageId_BuiltInUser: where = nxt::T("diag_nand"); break;
+                case NcmStorageId_SdCard: where = nxt::T("diag_sd"); break;
+                case NcmStorageId_GameCard: where = nxt::T("diag_card"); break;
+                default: where = ""; break;
+            }
+            std::string state;
+            if(where.empty()) {
+                state = nxt::T("diag_not_installed");
+                out_found_problem = true;
+            }
+            else if(ncm_ok && (m.storageID != NcmStorageId_GameCard)) {
+                NcmContentMetaDatabase db = {};
+                NcmContentStorage cs = {};
+                const auto sid = static_cast<NcmStorageId>(m.storageID);
+                if(R_SUCCEEDED(ncmOpenContentMetaDatabase(&db, sid))) {
+                    if(R_SUCCEEDED(ncmOpenContentStorage(&cs, sid))) {
+                        NcmContentMetaKey key = {};
+                        if(R_SUCCEEDED(ncmContentMetaDatabaseGetLatestContentMetaKey(&db, &key, m.application_id))) {
+                            NcmContentInfo infos[16] = {};
+                            s32 c = 0;
+                            ncmContentMetaDatabaseListContentInfo(&db, &c, infos, 16, &key, 0);
+                            s32 missing = 0;
+                            for(s32 j = 0; j < c; j++) {
+                                bool has = false;
+                                if(R_FAILED(ncmContentStorageHas(&cs, &has, &infos[j].content_id)) || !has) {
+                                    missing++;
+                                }
+                            }
+                            if(missing > 0) {
+                                state = nxt::Sub(nxt::T("diag_missing"), "n", std::to_string(missing) + "/" + std::to_string(c));
+                                out_found_problem = true;
+                            }
+                            else {
+                                state = nxt::T("diag_ok");
+                            }
+                        }
+                        else {
+                            state = nxt::T("diag_no_record");
+                            out_found_problem = true;
+                        }
+                        ncmContentStorageClose(&cs);
+                    }
+                    ncmContentMetaDatabaseClose(&db);
+                }
+            }
+            else {
+                state = nxt::T("diag_ok");
+            }
+            out += "• " + kind + ver + (where.empty() ? "" : " (" + where + ")") + ": " + state + "\n";
+        }
+        if(ncm_ok) {
+            ncmExit();
+        }
+        return out;
+    }
+
+}
+
 namespace ul::menu::ui {
 
     namespace {
@@ -211,7 +298,12 @@ namespace ul::menu::ui {
                             else if(!cur_entry.app_info.CanBeLaunched()) {
                                 UL_LOG_WARN("Tried to launch non-launchable application 0x%016lX with record last event %d and view flags 0x%D", cur_entry.app_info.app_id, cur_entry.app_info.record.last_event, cur_entry.app_info.view.flags);
                                 pu::audio::PlaySfx(this->error_sfx);
-                                g_MenuApplication->ShowNotification(GetLanguageString("app_not_launchable"));
+                                bool problem = false;
+                                const auto report = NxDiagnoseApplication(cur_entry.app_info.app_id, problem);
+                                const auto opt = g_MenuApplication->DisplayDialog(nxt::T("diag_title"), nxt::T("diag_intro") + "\n\n" + report + "\n" + nxt::T(problem ? "diag_fix" : "diag_try_verify"), { nxt::T("diag_verify"), GetLanguageString("ok") }, true, LoadApplicationIconTexture(cur_entry.app_info.app_id));
+                                if(opt == 0) {
+                                    this->NxStartVerify(cur_entry.app_info.app_id);
+                                }
                                 do_launch_entry = false;
                             }
                             else {
@@ -454,6 +546,8 @@ namespace ul::menu::ui {
                         const s32 move_cat_opt = cur_option_idx; cur_option_idx++;
                         options.push_back(nxt::T("opt_new"));
                         const s32 new_cat_opt = cur_option_idx; cur_option_idx++;
+                        options.push_back(nxt::T("diag_verify"));
+                        const s32 verify_opt = cur_option_idx; cur_option_idx++;
 
                         const auto has_non_root_opts = !this->entry_menu->IsInRoot();
                         s32 entry_move_parent_opt = -1;
@@ -478,6 +572,9 @@ namespace ul::menu::ui {
                         }
                         else if(option == new_cat_opt) {
                             this->ShelfNewCategoryWithEntry(cur_entry);
+                        }
+                        else if(option == verify_opt) {
+                            this->NxStartVerify(cur_entry.app_info.app_id);
                         }
                         if(has_non_root_opts && (option == entry_move_parent_opt)) {
                             this->MoveEntryToParentFolder(cur_entry);
@@ -854,6 +951,23 @@ namespace ul::menu::ui {
 
         this->startup_tp = std::chrono::steady_clock::now();
         UL_LOG_INFO("MainMenuLayout created in %lld ms", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - time).count());
+    }
+
+    void MainMenuLayout::NxStartVerify(const u64 app_id) {
+        for(const auto id: g_GlobalSettings.in_verify_app_ids) {
+            if(id == app_id) {
+                g_MenuApplication->ShowNotification(GetLanguageString("app_verify_wait"));
+                return;
+            }
+        }
+        if(R_SUCCEEDED(smi::StartVerifyApplication(app_id))) {
+            g_GlobalSettings.in_verify_app_ids.push_back(app_id);
+            g_MenuApplication->ShowNotification(nxt::T("diag_verify_started"));
+        }
+        else {
+            pu::audio::PlaySfx(this->error_sfx);
+            g_MenuApplication->ShowNotification(GetLanguageString("app_verify_error"));
+        }
     }
 
     void MainMenuLayout::LoadSfx() {

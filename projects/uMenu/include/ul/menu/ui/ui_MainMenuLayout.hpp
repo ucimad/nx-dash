@@ -204,6 +204,7 @@ namespace ul::menu::ui {
             }
 
             void HandleCloseSuspended();
+            void NxStartVerify(const u64 app_id);
             void HandleHomebrewLaunch(const Entry &entry);
             void StopSelection();
             void DoTerminateApplication();
