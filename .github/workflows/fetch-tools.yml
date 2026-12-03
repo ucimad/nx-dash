@@ -38,7 +38,7 @@ jobs:
           d="out/$(echo "$r" | tr '/' '_')"
           mkdir -p "$d"
           gh release view -R "$r" --json tagName,publishedAt,url,assets > "$d/release.json"
-          gh release download -R "$r" -D "$d"
+          gh release download -R "$r" -D "$d" -p "*"
           (cd "$d" && sha256sum $(ls | grep -v release.json) > SHA256SUMS)
         done
         ls -laR out
