@@ -1,0 +1,2 @@
+# Official homebrew releases to fetch into the 'tools' branch (owner/repo per line)
+XorTroll/emuiibo
