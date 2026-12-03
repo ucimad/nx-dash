@@ -4,6 +4,7 @@
 #include <ul/acc/acc_Accounts.hpp>
 #include <ul/menu/smi/smi_Commands.hpp>
 #include <ul/menu/ui/ui_NxIntro.hpp>
+#include <ul/nxdash/nxdash_Config.hpp>
 
 extern ul::menu::ui::GlobalSettings g_GlobalSettings;
 extern ul::menu::ui::MenuApplication::Ref g_MenuApplication;
@@ -64,8 +65,54 @@ namespace ul::menu::ui {
         pu::audio::DestroySfx(this->user_select_sfx);
     }
 
+    namespace {
+
+        // NX Dash: after a console boot, enter straight into the profile named in nxdash.ini
+        // ("default_user=Uci"). Only once per boot, so "change user" still shows the picker,
+        // and holding L or R while the intro plays shows the picker too.
+        bool g_AutoUserDone = false;
+        bool g_AutoUserSkip = false;
+
+        std::string Lower(std::string s) {
+            for(auto &c: s) {
+                if((c >= 'A') && (c <= 'Z')) {
+                    c = c - 'A' + 'a';
+                }
+            }
+            return s;
+        }
+
+    }
+
     void StartupMenuLayout::OnMenuInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const pu::ui::TouchPoint touch_pos) {
         UpdateScreenCaptureBackground(false);
+
+        if(keys_held & (HidNpadButton_L | HidNpadButton_R)) {
+            g_AutoUserSkip = true;
+        }
+        if(g_AutoUserDone || !nxdash::g_IntroFinished) {
+            return;
+        }
+        g_AutoUserDone = true;
+        if(g_AutoUserSkip || this->load_menu || (g_MenuApplication->GetStartMode() != smi::MenuStartMode::StartupMenuPostBoot)) {
+            return;
+        }
+        const auto wanted = Lower(nxdash::Text("default_user"));
+        if(wanted.empty()) {
+            return;
+        }
+        std::vector<AccountUid> user_ids;
+        if(R_FAILED(acc::ListAccounts(user_ids))) {
+            return;
+        }
+        for(const auto &user_id: user_ids) {
+            std::string name;
+            if(R_SUCCEEDED(acc::GetAccountName(user_id, name)) && (Lower(name) == wanted)) {
+                this->users_menu->SetVisible(false);
+                this->user_DefaultKey(user_id);
+                return;
+            }
+        }
     }
 
     bool StartupMenuLayout::OnHomeButtonPress() {

@@ -139,6 +139,7 @@ namespace ul::menu::ui {
                 const bool was_playing = (this->state == 1) || (this->state == 2);
                 this->state = 3;
                 nxdash::g_IntroActive = false;
+                nxdash::g_IntroFinished = true;
                 if(was_playing) {
                     this->SetHiddenVisible(true);
                 }

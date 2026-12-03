@@ -15,6 +15,11 @@ namespace ul::nxdash {
 
     constexpr const char ConfigPath[] = "sdmc:/ulaunch/nxdash.ini";
 
+    inline std::map<std::string, std::string> &ConfigTexts() {
+        static std::map<std::string, std::string> texts;
+        return texts;
+    }
+
     inline std::map<std::string, int> &ConfigValues() {
         static std::map<std::string, int> values;
         static bool loaded = false;
@@ -40,6 +45,14 @@ namespace ul::nxdash {
                     }
                     if(!key.empty()) {
                         values[key] = atoi(eq + 1);
+                        std::string text(eq + 1);
+                        while(!text.empty() && ((text.back() == '\n') || (text.back() == '\r') || (text.back() == ' ') || (text.back() == '\t'))) {
+                            text.pop_back();
+                        }
+                        while(!text.empty() && ((text.front() == ' ') || (text.front() == '\t'))) {
+                            text.erase(text.begin());
+                        }
+                        ConfigTexts()[key] = text;
                     }
                 }
                 fclose(f);
@@ -60,7 +73,18 @@ namespace ul::nxdash {
         return (it == values.end()) ? def : it->second;
     }
 
+    // Text value of a key ("default_user=Uci" -> "Uci"), or def when the key is missing
+    inline std::string Text(const char *key, const std::string &def = "") {
+        ConfigValues();
+        const auto &texts = ConfigTexts();
+        const auto it = texts.find(key);
+        return (it == texts.end()) ? def : it->second;
+    }
+
     // True while one of the NX Dash overlays owns the screen (pause sheet, lock screen, launch, duel, case back...)
     inline bool g_Modal = false;
+
+    // Set once the boot intro has finished (or was not going to play at all)
+    inline bool g_IntroFinished = false;
 
 }

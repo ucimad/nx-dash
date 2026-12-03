@@ -67,6 +67,10 @@ namespace ul::menu::ui {
 
             void OnLoad() override;
 
+            inline smi::MenuStartMode GetStartMode() {
+                return this->start_mode;
+            }
+
             inline void Initialize(const smi::MenuStartMode start_mode) {
                 this->start_mode = start_mode;
             }
