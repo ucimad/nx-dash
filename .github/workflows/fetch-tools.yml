@@ -35,6 +35,16 @@ jobs:
         fi
         echo "$REPOS" > requested.txt
         for r in $REPOS; do
+          case "$r" in
+            hbas:*)
+              # Homebrew App Store package: hbas:<name>:<md5 from repo.json>
+              name="$(echo "$r" | cut -d: -f2)"; md5="$(echo "$r" | cut -d: -f3)"
+              d="out/hbas_${name}"; mkdir -p "$d"
+              curl -fsSL -o "$d/${name}.zip" "https://switch.cdn.fortheusers.org/zips/${name}.zip"
+              echo "${md5}  $d/${name}.zip" | md5sum -c -
+              (cd "$d" && sha256sum "${name}.zip" > SHA256SUMS)
+              continue;;
+          esac
           d="out/$(echo "$r" | tr '/' '_')"
           mkdir -p "$d"
           gh release view -R "$r" --json tagName,publishedAt,url,assets > "$d/release.json"

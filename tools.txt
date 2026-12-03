@@ -1,3 +1,11 @@
-# Official homebrew releases to fetch into the 'tools' branch (owner/repo per line)
-XorTroll/emuiibo
-# 2026-12-03
+# Homebrew to fetch into the 'tools' branch.
+# owner/repo = latest GitHub release; hbas:<name>:<md5> = Homebrew App Store package (md5 from its repo.json)
+hbas:Amiigo:776c22c47504e91ccb6dc3c7708dc6d5
+hbas:SpotifySwitchRemote:3200e01790db7ea8e3f0ece06b56218e
+hbas:NexStatus:35db58068e297536d8a5cbf3df6113d2
+hbas:DNSmitmChecker:da70f7072d770571d45565145c4c0da0
+hbas:NX-ntpc:572cadc6a61b75193142867308a84784
+hbas:pkDex:4460ee9ffd61a8b2a9cd95a2ed460edc
+hbas:MissionControl:3aefd89705e30cb7674e2215751bd71c
+hbas:Switchfin:1ecde53b141a1fc8f87af213e7f04d76
+hbas:SwitchWave:cd3bafca1905229ed25c11ede3841964
