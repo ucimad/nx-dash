@@ -5,9 +5,11 @@
 #include <chrono>
 #include <cstdio>
 #include <ctime>
+#include <vector>
 
 // NX Dash intro: a short video (JPEG frames + WAV) played once per console boot,
-// over everything, the first time the main menu shows up. Any button skips it.
+// over everything, as the first thing NX Dash shows after the console boots (before the
+// profile picker; if that is skipped, on the main menu). Any button skips it.
 //
 // Files on the SD card (so the video can be swapped without a new build):
 //   sdmc:/ulaunch/nxdash_intro/intro.ini      frames=<count>  fps=<rate>
@@ -35,6 +37,13 @@ namespace ul::menu::ui {
             int chan = -1;
             std::chrono::steady_clock::time_point t0;
             std::chrono::steady_clock::time_point fade_t0;
+            std::vector<pu::ui::elm::Element::Ref> hidden;   // elements kept hidden (no drawing, no input) while the video plays
+
+            void SetHiddenVisible(const bool visible) {
+                for(auto &e: this->hidden) {
+                    e->SetVisible(visible);
+                }
+            }
 
             static double Seconds(const std::chrono::steady_clock::time_point &from) {
                 return std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
@@ -119,6 +128,7 @@ namespace ul::menu::ui {
                 if(this->state == 1) {
                     this->state = 2;
                     this->fade_t0 = std::chrono::steady_clock::now();
+                    this->SetHiddenVisible(true);
                     if(this->chan >= 0) {
                         Mix_FadeOutChannel(this->chan, (int)(FadeSeconds * 1000));
                     }
@@ -126,8 +136,12 @@ namespace ul::menu::ui {
             }
 
             void Finish() {
+                const bool was_playing = (this->state == 1) || (this->state == 2);
                 this->state = 3;
                 nxdash::g_IntroActive = false;
+                if(was_playing) {
+                    this->SetHiddenVisible(true);
+                }
                 if(this->tex != nullptr) {
                     pu::ui::render::DeleteTexture(this->tex);
                     this->tex = nullptr;
@@ -144,6 +158,11 @@ namespace ul::menu::ui {
         public:
             NxIntro() {}
             PU_SMART_CTOR(NxIntro)
+
+            // Elements that must not show or react while the video is on screen (e.g. the profile picker)
+            void HideWhilePlaying(pu::ui::elm::Element::Ref elem) {
+                this->hidden.push_back(elem);
+            }
             ~NxIntro() {
                 if(this->state != 3) {
                     this->Finish();
@@ -166,6 +185,7 @@ namespace ul::menu::ui {
                     }
                     this->state = 1;
                     nxdash::g_IntroActive = true;
+                    this->SetHiddenVisible(false);
                     this->ShowFrame(0);
                     if(this->chunk != nullptr) {
                         this->chan = Mix_PlayChannel(-1, this->chunk, 0);

@@ -3,6 +3,7 @@
 #include <ul/fs/fs_Stdio.hpp>
 #include <ul/acc/acc_Accounts.hpp>
 #include <ul/menu/smi/smi_Commands.hpp>
+#include <ul/menu/ui/ui_NxIntro.hpp>
 
 extern ul::menu::ui::GlobalSettings g_GlobalSettings;
 extern ul::menu::ui::MenuApplication::Ref g_MenuApplication;
@@ -46,6 +47,11 @@ namespace ul::menu::ui {
         this->Add(this->users_menu);
 
         this->Add(GetScreenCaptureBackground());
+
+        // NX Dash: the boot intro plays here, before the profile picker, which stays hidden until it ends
+        auto intro = NxIntro::New();
+        intro->HideWhilePlaying(this->users_menu);
+        this->Add(intro);
     }
 
     void StartupMenuLayout::LoadSfx() {
