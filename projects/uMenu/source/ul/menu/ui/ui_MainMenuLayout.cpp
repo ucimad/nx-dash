@@ -947,11 +947,11 @@ namespace ul::menu::ui {
                     break;
                 }
                 case EntryMenu::SheetAction::Homebrew: {
-                    // The homebrew menu opens as an applet, like the Album: the paused game stays paused
+                    // The homebrew menu opens through the Album slot (Atmosphère's override), the same proven
+                    // path the old Album icon used: works with a game paused. Loading hbmenu directly as an
+                    // applet crashed uLoader (2347-0005) while a game held the memory.
                     pu::audio::PlaySfx(this->launch_hb_sfx);
-                    g_MenuApplication->FadeOutToNonLibraryApplet();
-                    UL_RC_ASSERT(smi::LaunchHomebrewLibraryApplet(ul::HbmenuPath, ul::HbmenuPath));
-                    g_MenuApplication->Finalize();
+                    ShowAlbum();
                     break;
                 }
                 case EntryMenu::SheetAction::BluetoothPair: {
@@ -1317,6 +1317,7 @@ namespace ul::menu::ui {
     }
 
     bool MainMenuLayout::OnHomeButtonPress() {
+        UL_LOG_INFO("[nxdash] HOME (lock=%d suspended=%d)", this->entry_menu->IsLockOpen(), g_GlobalSettings.IsSuspended());
         if(this->entry_menu->IsLockOpen()) {
             // The lock screen is only left with its own three presses
             return true;

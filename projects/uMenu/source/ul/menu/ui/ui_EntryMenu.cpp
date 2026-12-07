@@ -4769,6 +4769,7 @@ namespace ul::menu::ui {
     }
 
     void EntryMenu::OnWake() {
+        UL_LOG_INFO("[nxdash] wake: start (sheet=%d lock=%d gopt=%d)", this->sheet_open, this->lock_open, this->gopt_open);
         // Audio was torn down and rebuilt around sleep: the old sound handles are gone
         for(auto &sfx : this->nx_sfx) {
             sfx = nullptr;
@@ -4777,6 +4778,7 @@ namespace ul::menu::ui {
         this->idle_t = 0.0;
         this->SaverStop();
         this->OpenLock();
+        UL_LOG_INFO("[nxdash] wake: done");
     }
 
     void EntryMenu::RenderLayers(pu::ui::render::Renderer::Ref &drawer) {
@@ -4988,6 +4990,7 @@ namespace ul::menu::ui {
     }
 
     void EntryMenu::NxReadControls() {
+        UL_LOG_INFO("[nxdash] controls: read start (svc_init=%d)", this->lock_svc_init);
         // One lbl and one audctl session for the whole menu, opened once and kept open
         // (opening one per use runs the services out of sessions)
         if(!this->lock_svc_init) {
@@ -5014,6 +5017,7 @@ namespace ul::menu::ui {
                 this->lock_aud_ok = false;
             }
         }
+        UL_LOG_INFO("[nxdash] controls: read done (lbl=%d aud=%d)", this->lock_lbl_ok, this->lock_aud_ok);
     }
 
     bool EntryMenu::SheetAdjustControl(const s32 zone, const s32 dir) {
@@ -5085,6 +5089,9 @@ namespace ul::menu::ui {
     }
 
     void EntryMenu::LockInput(const u64 keys_down, const pu::ui::TouchPoint touch_pos) {
+        if(keys_down != 0) {
+            UL_LOG_INFO("[nxdash] lock key 0x%lX (out=%.2f)", keys_down, this->lock_out);
+        }
         if(this->lock_out >= 0.0) {
             return;
         }
@@ -5393,6 +5400,7 @@ namespace ul::menu::ui {
             // Unlocked: go where the chosen button points
             const auto choice = this->lock_choice;
             const auto was_suspended = g_GlobalSettings.IsSuspended();
+            UL_LOG_INFO("[nxdash] lock: closed");
             this->lock_open = false;
             this->lock_out = -1.0;
             this->LockFree();
