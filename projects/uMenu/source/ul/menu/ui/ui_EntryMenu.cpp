@@ -3869,7 +3869,9 @@ namespace ul::menu::ui {
             return;
         }
         else if(keys_down & HidNpadButton_B) {
-            this->SheetExecute(static_cast<u32>(SheetAction::Library));
+            // B goes back to where you were: the game if one is paused, otherwise the library
+            this->NxSfx(4);
+            this->SheetExecute(static_cast<u32>(g_GlobalSettings.IsSuspended() ? SheetAction::Resume : SheetAction::Library));
             return;
         }
         const auto now = this->sheet_zone * 100 + this->sheet_icon_sel * 10 + this->sheet_other_sel;
