@@ -5971,9 +5971,9 @@ namespace ul::menu::ui {
         // Vidrio NX: panel radius 34, rows radius 22, three text strengths (255 / 180 / 115)
         constexpr s32 PanelR = 34;
         constexpr s32 RowR = 22;
-        constexpr s32 RowH = 76;
-        constexpr s32 RowSubH = 98;
-        constexpr s32 GroupH = 52;
+        constexpr s32 RowH = 64;
+        constexpr s32 RowSubH = 86;
+        constexpr s32 GroupH = 42;
         const s32 pw = 1120;
         const s32 pad = 56;
         const s32 cover = 260;
@@ -6041,12 +6041,12 @@ namespace ul::menu::ui {
             const auto &o = this->gopt_items.at(i);
             const auto f = i == this->gopt_sel;
             if(this->gopt_groups.at(i) != nullptr) {
-                Draw(drawer, this->gopt_groups.at(i), px + lx, row_y.at(i) - GroupH + 16, ca(115.0));
+                Draw(drawer, this->gopt_groups.at(i), px + lx, row_y.at(i) - GroupH + 10, ca(115.0));
             }
             const auto sure = (this->gopt_confirm == i);
             auto label = sure ? this->gopt_sure : this->gopt_labels.at(i);
             const auto has_sub = !sure && (this->gopt_subs.at(i) != nullptr);
-            const auto ly = row_y.at(i) + (has_sub ? 12 : (row_h.at(i) - 8 - TexH(label)) / 2);
+            const auto ly = row_y.at(i) + (has_sub ? 8 : (row_h.at(i) - 8 - TexH(label)) / 2);
             if(o.danger || sure) {
                 SDL_SetTextureColorMod(label, 0xFF, 0x6B, 0x5E);
             }
