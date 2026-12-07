@@ -417,5 +417,6 @@
     "nx_homebrew": "Homebrew",
     "nx_home": "Inicio",
     "nx_h_homebrew": "A  Abrir el menú de homebrew",
-    "nx_h_home": "A  Ir a la biblioteca"
+    "nx_h_home": "A  Ir a la biblioteca",
+    "nx_h_adjust": "◀ ▶  Ajustar"
 }

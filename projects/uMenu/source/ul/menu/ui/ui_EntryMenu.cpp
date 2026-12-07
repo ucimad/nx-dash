@@ -3620,8 +3620,8 @@ namespace ul::menu::ui {
         this->sheet_other_label = Text(pu::ui::DefaultFontSize::Small, nxt::T("other"));
         if(!this->sheet_icons_loaded) {
             this->sheet_icons_loaded = true;
-            static const char *const Names[10] = { "Play", "Album", "Library", "Headphones", "Power", "Bluetooth", "Homebrew", "Home", "Book", "CloseGame" };
-            for(u32 i = 0; i < 10; i++) {
+            static const char *const Names[12] = { "Play", "Album", "Library", "Headphones", "Power", "Bluetooth", "Homebrew", "Home", "Book", "CloseGame", "Sun", "Volume" };
+            for(u32 i = 0; i < 12; i++) {
                 this->sheet_icons[i] = TryFindLoadImage(std::string("ui/Main/NxDash/") + Names[i]);
             }
         }
@@ -3664,6 +3664,7 @@ namespace ul::menu::ui {
         this->sheet_intro_dim = true;
         this->sheet_anim = 0.0;
         this->sheet_open = true;
+        this->NxReadControls();
     }
 
     void EntryMenu::SheetRefreshBluetooth() {
@@ -3841,6 +3842,11 @@ namespace ul::menu::ui {
                         this->sheet_icon_sel = hit.pos - 10;
                         this->SheetActivate();
                     }
+                    else if((hit.pos == 60) || (hit.pos == 61)) {
+                        this->sheet_zone = 3 + (hit.pos - 60);
+                        this->SheetSetControlFromX(this->sheet_zone, this->sheet_touch_x);
+                        this->NxSfx(0);
+                    }
                     else if(hit.pos >= 20) {
                         this->sheet_zone = 2;
                         this->sheet_other_sel = hit.pos - 20;
@@ -3855,13 +3861,32 @@ namespace ul::menu::ui {
             return;
         }
 
-        const auto zones = this->sheet_other_ids.empty() ? 2 : 3;
+        const auto order = this->SheetZoneOrder();
+        s32 zi = 0;
+        for(s32 i = 0; i < (s32)order.size(); i++) {
+            if(order[i] == this->sheet_zone) {
+                zi = i;
+            }
+        }
         const auto prev = this->sheet_zone * 100 + this->sheet_icon_sel * 10 + this->sheet_other_sel;
+        if(((this->sheet_zone == 3) || (this->sheet_zone == 4)) && (keys_down & (HidNpadButton_AnyLeft | HidNpadButton_AnyRight))) {
+            // Brightness and volume: left/right moves the value, a tick per step
+            const auto dir = (keys_down & HidNpadButton_AnyLeft) ? -1 : 1;
+            if(this->SheetAdjustControl(this->sheet_zone, dir)) {
+                this->NxSfx(0);
+                this->Haptic(0.12f, 180.0f, 0.01);
+            }
+            else {
+                this->NxSfx(1);
+                this->Haptic(0.3f, 120.0f, 0.03);
+            }
+            return;
+        }
         if(keys_down & HidNpadButton_AnyUp) {
-            this->sheet_zone = std::max(0, this->sheet_zone - 1);
+            this->sheet_zone = order[std::max(0, zi - 1)];
         }
         else if(keys_down & HidNpadButton_AnyDown) {
-            this->sheet_zone = std::min(zones - 1, this->sheet_zone + 1);
+            this->sheet_zone = order[std::min((s32)order.size() - 1, zi + 1)];
         }
         else if(keys_down & HidNpadButton_AnyLeft) {
             if(this->sheet_zone == 1) {
@@ -4036,6 +4061,9 @@ namespace ul::menu::ui {
             const s32 igap = (iw - isz * icount) / (icount - 1);
             const s32 icon_cy = y + isz / 2;
             y += 160;
+            const s32 ctl_y = y;
+            const s32 ctl_h = 64;
+            y += ctl_h * 2 + 30;
             const s32 other_label_y = y;
             const s32 card = 150;
             const s32 card_gap = 22;
@@ -4056,6 +4084,12 @@ namespace ul::menu::ui {
                 ty = icon_cy - isz / 2 - 6;
                 tw = isz;
                 th = isz;
+            }
+            else if((this->sheet_zone == 3) || (this->sheet_zone == 4)) {
+                tx = ix - 12;
+                ty = ctl_y + (this->sheet_zone - 3) * ctl_h;
+                tw = iw + 24;
+                th = ctl_h - 6;
             }
             else {
                 tx = ix + this->sheet_other_sel * (card + card_gap);
@@ -4153,6 +4187,43 @@ namespace ul::menu::ui {
                 this->sheet_hits.push_back({ 10 + i, cx - isz / 2, icon_cy - isz / 2, isz, isz });
             }
 
+            // Brightness and volume: always visible, left/right on the focused row changes it
+            for(s32 i = 0; i < 2; i++) {
+                const auto zone = 3 + i;
+                const auto f = this->sheet_zone == zone;
+                const auto ok = (i == 0) ? this->lock_lbl_ok : this->lock_aud_ok;
+                const auto v = (i == 0) ? (double)this->lock_bright : ((double)this->lock_vol / (double)std::max(1, this->lock_vol_max));
+                const auto ta = !ok ? 70.0 : (f ? 255.0 : 150.0);
+                const s32 ry = ctl_y + i * ctl_h;
+                const s32 mid = ry + (ctl_h - 6) / 2;
+                auto icon = this->sheet_icons[10 + i];
+                if(icon != nullptr) {
+                    drawer->RenderTexture(icon, ix + 6, mid - 17, pu::ui::render::TextureRenderOptions(ca(ta), 34, 34, {}, {}, {}));
+                }
+                if(this->sheet_ctl_texs[i] == nullptr) {
+                    this->sheet_ctl_texs[i] = Text(pu::ui::DefaultFontSize::Medium, nxt::T((i == 0) ? "brightness" : "volume"));
+                }
+                Draw(drawer, this->sheet_ctl_texs[i], ix + 56, mid - TexH(this->sheet_ctl_texs[i]) / 2, ca(ta));
+                const auto val = ok ? std::to_string((s32)std::lround(v * 100.0)) : std::string("—");
+                if(val != this->sheet_ctl_val_str[i]) {
+                    this->sheet_ctl_val_str[i] = val;
+                    Free(this->sheet_ctl_val_texs[i]);
+                    this->sheet_ctl_val_texs[i] = Text(pu::ui::DefaultFontSize::Medium, val);
+                }
+                Draw(drawer, this->sheet_ctl_val_texs[i], ix + iw - TexW(this->sheet_ctl_val_texs[i]), mid - TexH(this->sheet_ctl_val_texs[i]) / 2, ca(f ? 230.0 : 120.0));
+                const s32 tx = ix + 230;
+                const s32 tw = iw - 230 - 76;
+                this->sheet_ctl_tx = tx;
+                this->sheet_ctl_tw = tw;
+                if(ok) {
+                    FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(f ? 60.0 : 36.0) }, tx, mid - 3, tw, 6, 3);
+                    FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(f ? 245.0 : 140.0) }, tx, mid - 3, std::max(6, (s32)(tw * v)), 6, 3);
+                    const auto knob = f ? 13 : 9;
+                    FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(f ? 255.0 : 170.0) }, tx + (s32)(tw * v) - knob, mid - knob, knob * 2, knob * 2, knob);
+                    this->sheet_hits.push_back({ 60 + i, tx - 20, ry, tw + 40, ctl_h - 6 });
+                }
+            }
+
             // Play something else
             if(!this->sheet_other_ids.empty()) {
                 Draw(drawer, this->sheet_other_label, ix, other_label_y, ca(150.0));
@@ -4190,6 +4261,9 @@ namespace ul::menu::ui {
                         case 3: hint = this->sheet_bt_connected ? nxt::Sub(nxt::T("h_bt_open_on"), "name", this->sheet_bt_name) : nxt::T("h_bt_open"); break;
                         default: hint = nxt::T("h_close"); break;
                     }
+                }
+                else if((this->sheet_zone == 3) || (this->sheet_zone == 4)) {
+                    hint = nxt::T("h_adjust");
                 }
                 else if(this->sheet_other_sel < (s32)this->sheet_other_names.size()) {
                     hint = nxt::Sub(nxt::T("h_other"), "name", this->sheet_other_names.at(this->sheet_other_sel));
@@ -4801,30 +4875,7 @@ namespace ul::menu::ui {
                 pu::ui::render::AddDefaultFont(font);
             }
         }
-        if(!this->lock_svc_init) {
-            this->lock_svc_init = true;
-            this->lock_lbl_ok = R_SUCCEEDED(lblInitialize());
-            this->lock_aud_ok = R_SUCCEEDED(audctlInitialize());
-        }
-        if(this->lock_lbl_ok && R_FAILED(lblGetCurrentBrightnessSetting(&this->lock_bright))) {
-            this->lock_lbl_ok = false;
-        }
-        if(this->lock_aud_ok) {
-            AudioTarget target = AudioTarget_Speaker;
-            s32 vol = 0;
-            s32 vol_max = 15;
-            if(R_SUCCEEDED(audctlGetDefaultTarget(&target)) && R_SUCCEEDED(audctlGetTargetVolume(&vol, target))) {
-                if(R_FAILED(audctlGetTargetVolumeMax(&vol_max)) || (vol_max <= 0)) {
-                    vol_max = 15;
-                }
-                this->lock_audio_target = (u32)target;
-                this->lock_vol = vol;
-                this->lock_vol_max = vol_max;
-            }
-            else {
-                this->lock_aud_ok = false;
-            }
-        }
+        this->NxReadControls();
 
         this->lock_date_tex = Text(pu::ui::DefaultFontSize::MediumLarge, LockDateString());
         this->lock_ctl_texs[0] = Text(pu::ui::DefaultFontSize::MediumLarge, nxt::T("brightness"));
@@ -4929,6 +4980,65 @@ namespace ul::menu::ui {
         }
         this->lock_bt_poll = 1.0;
         this->sheet_bt_poll = 1.0;
+    }
+
+    void EntryMenu::NxReadControls() {
+        // One lbl and one audctl session for the whole menu, opened once and kept open
+        // (opening one per use runs the services out of sessions)
+        if(!this->lock_svc_init) {
+            this->lock_svc_init = true;
+            this->lock_lbl_ok = R_SUCCEEDED(lblInitialize());
+            this->lock_aud_ok = R_SUCCEEDED(audctlInitialize());
+        }
+        if(this->lock_lbl_ok && R_FAILED(lblGetCurrentBrightnessSetting(&this->lock_bright))) {
+            this->lock_lbl_ok = false;
+        }
+        if(this->lock_aud_ok) {
+            AudioTarget target = AudioTarget_Speaker;
+            s32 vol = 0;
+            s32 vol_max = 15;
+            if(R_SUCCEEDED(audctlGetDefaultTarget(&target)) && R_SUCCEEDED(audctlGetTargetVolume(&vol, target))) {
+                if(R_FAILED(audctlGetTargetVolumeMax(&vol_max)) || (vol_max <= 0)) {
+                    vol_max = 15;
+                }
+                this->lock_audio_target = (u32)target;
+                this->lock_vol = vol;
+                this->lock_vol_max = vol_max;
+            }
+            else {
+                this->lock_aud_ok = false;
+            }
+        }
+    }
+
+    bool EntryMenu::SheetAdjustControl(const s32 zone, const s32 dir) {
+        if(zone == 3) {
+            if(!this->lock_lbl_ok) {
+                return false;
+            }
+            const auto before = this->lock_bright;
+            this->LockSetBrightness(this->lock_bright + 0.05f * (float)dir);
+            return std::abs(this->lock_bright - before) > 0.001f;
+        }
+        if(zone == 4) {
+            if(!this->lock_aud_ok) {
+                return false;
+            }
+            const auto before = this->lock_vol;
+            this->LockSetVolume(this->lock_vol + dir);
+            return this->lock_vol != before;
+        }
+        return false;
+    }
+
+    void EntryMenu::SheetSetControlFromX(const s32 zone, const s32 x) {
+        const auto v = std::clamp((double)(x - this->sheet_ctl_tx) / (double)std::max(1, this->sheet_ctl_tw), 0.0, 1.0);
+        if(zone == 3) {
+            this->LockSetBrightness((float)v);
+        }
+        else if(zone == 4) {
+            this->LockSetVolume((s32)std::lround(v * (double)this->lock_vol_max));
+        }
     }
 
     void EntryMenu::LockSetBrightness(const float value) {

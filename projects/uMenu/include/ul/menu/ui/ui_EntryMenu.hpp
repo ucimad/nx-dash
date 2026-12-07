@@ -448,7 +448,22 @@ namespace ul::menu::ui {
             void SheetInput(const u64 keys_down, const pu::ui::TouchPoint touch_pos);
             void SheetExecute(const u32 action);
             // Pause panel: 0 continue, 1 icon row, 2 play something else
-            s32 sheet_zone = 0;
+            s32 sheet_zone = 0;          // 0 continue, 1 icons, 2 other games, 3 brightness, 4 volume
+            pu::sdl2::Texture sheet_ctl_texs[2] = {};
+            pu::sdl2::Texture sheet_ctl_val_texs[2] = {};
+            std::string sheet_ctl_val_str[2];
+            s32 sheet_ctl_tx = 0;
+            s32 sheet_ctl_tw = 1;
+            void NxReadControls();
+            bool SheetAdjustControl(const s32 zone, const s32 dir);
+            void SheetSetControlFromX(const s32 zone, const s32 x);
+            inline std::vector<s32> SheetZoneOrder() {
+                std::vector<s32> order = { 0, 1, 3, 4 };
+                if(!this->sheet_other_ids.empty()) {
+                    order.push_back(2);
+                }
+                return order;
+            }
             s32 sheet_icon_sel = 0;
             s32 sheet_other_sel = 0;
             double sheet_lx = 0.0;
@@ -461,7 +476,7 @@ namespace ul::menu::ui {
             pu::sdl2::Texture sheet_icon_label = nullptr;
             std::string sheet_icon_label_str;
             std::string sheet_hint_str;
-            pu::sdl2::Texture sheet_icons[10] = {};
+            pu::sdl2::Texture sheet_icons[12] = {};
             bool sheet_icons_loaded = false;
             std::vector<u64> sheet_other_ids;
             std::vector<pu::sdl2::TextureHandle::Ref> sheet_other_icons;
