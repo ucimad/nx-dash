@@ -423,7 +423,7 @@ namespace ul::menu::ui {
             std::vector<ShelfHit> gopt_hits;
             std::vector<GameOption> gopt_items;
             GameOptionCallback gopt_cb;
-            pu::sdl2::Texture gopt_icon = nullptr;
+            pu::sdl2::TextureHandle::Ref gopt_icon;
             pu::sdl2::Texture gopt_title = nullptr;
             pu::sdl2::Texture gopt_info = nullptr;
             pu::sdl2::Texture gopt_hint = nullptr;
@@ -770,7 +770,7 @@ namespace ul::menu::ui {
             void ToggleFlip();
             void RenderLayers(pu::ui::render::Renderer::Ref &drawer);
 
-            void GameOptionsOpen(pu::sdl2::Texture icon, const std::string &title, const std::string &info, const std::vector<GameOption> &opts, GameOptionCallback cb);
+            void GameOptionsOpen(pu::sdl2::TextureHandle::Ref icon, const std::string &title, const std::string &info, const std::vector<GameOption> &opts, GameOptionCallback cb);
             inline bool IsGameOptionsOpen() {
                 return this->gopt_open;
             }

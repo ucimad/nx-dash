@@ -5830,7 +5830,7 @@ namespace ul::menu::ui {
         }
     }
 
-    void EntryMenu::GameOptionsOpen(pu::sdl2::Texture icon, const std::string &title, const std::string &info, const std::vector<GameOption> &opts, GameOptionCallback cb) {
+    void EntryMenu::GameOptionsOpen(pu::sdl2::TextureHandle::Ref icon, const std::string &title, const std::string &info, const std::vector<GameOption> &opts, GameOptionCallback cb) {
         this->GameOptionsFree();
         this->gopt_icon = icon;
         this->gopt_items = opts;
@@ -5855,7 +5855,7 @@ namespace ul::menu::ui {
     }
 
     void EntryMenu::GameOptionsFree() {
-        Free(this->gopt_icon);
+        this->gopt_icon.reset();
         Free(this->gopt_title);
         Free(this->gopt_info);
         Free(this->gopt_hint);
@@ -5997,8 +5997,8 @@ namespace ul::menu::ui {
         this->gopt_hits.push_back({ -1, px, py, pw, ph });
 
         // The game, on the left
-        if(this->gopt_icon != nullptr) {
-            drawer->RenderTexture(this->gopt_icon, px + pad, py + pad, pu::ui::render::TextureRenderOptions(ca(255.0), cover, cover, {}, {}, {}));
+        if((this->gopt_icon != nullptr) && (this->gopt_icon->Get() != nullptr)) {
+            drawer->RenderTexture(this->gopt_icon->Get(), px + pad, py + pad, pu::ui::render::TextureRenderOptions(ca(255.0), cover, cover, {}, {}, {}));
         }
 
         // Title and one quiet line of facts
