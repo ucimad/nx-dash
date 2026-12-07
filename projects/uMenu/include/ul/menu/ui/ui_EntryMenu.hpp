@@ -52,7 +52,7 @@ namespace ul::menu::ui {
             using FocusedEntryChangeStartedCallback = std::function<void()>;
 
             // NX Dash callbacks into the main layout
-            enum class SheetAction : u32 { Resume = 0, Close = 1, Album = 2, Library = 3, PlayOther = 4, BluetoothPair = 5 };
+            enum class SheetAction : u32 { Resume = 0, Close = 1, Album = 2, Library = 3, PlayOther = 4, BluetoothPair = 5, Homebrew = 6 };
             using SheetActionCallback = std::function<void(const SheetAction)>;
             using ShelfFolderCallback = std::function<void(const std::string&, const std::string&)>;
 
@@ -461,7 +461,7 @@ namespace ul::menu::ui {
             pu::sdl2::Texture sheet_icon_label = nullptr;
             std::string sheet_icon_label_str;
             std::string sheet_hint_str;
-            pu::sdl2::Texture sheet_icons[6] = {};
+            pu::sdl2::Texture sheet_icons[10] = {};
             bool sheet_icons_loaded = false;
             std::vector<u64> sheet_other_ids;
             std::vector<pu::sdl2::TextureHandle::Ref> sheet_other_icons;
@@ -554,14 +554,24 @@ namespace ul::menu::ui {
             std::vector<GuideRowTex> guide_row_texs;
             void GuideLoad(const u64 app_id);
             // Icon row: album, library, (guide), bluetooth, close
+            // Icon ids: 0 homebrew menu, 1 home (library), 2 guide, 3 bluetooth, 4 close game.
+            // On screen: home first, then homebrew, guide (when the game has one), bluetooth, close.
             inline s32 SheetIconCount() {
                 return this->guide_avail ? 5 : 4;
             }
             inline s32 SheetIconId(const s32 slot) {
-                if(this->guide_avail) {
-                    return slot;
+                static constexpr s32 Order[5] = { 1, 0, 2, 3, 4 };
+                s32 k = 0;
+                for(const auto id : Order) {
+                    if((id == 2) && !this->guide_avail) {
+                        continue;
+                    }
+                    if(k == slot) {
+                        return id;
+                    }
+                    k++;
                 }
-                return (slot >= 2) ? (slot + 1) : slot;
+                return 4;
             }
             void GuideFreeTextures();
             void GuideFreeRows();

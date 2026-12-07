@@ -413,5 +413,9 @@
     "nx_diag_fix": "Reinstall the marked part from your own file with DBI, or uninstall it there (for an update or DLC) so the game opens without it.",
     "nx_diag_try_verify": "Every part is in place. Check the data to find damaged files.",
     "nx_diag_verify": "Check data",
-    "nx_diag_verify_started": "Checking the data in the background. You'll get the result here."
+    "nx_diag_verify_started": "Checking the data in the background. You'll get the result here.",
+    "nx_homebrew": "Homebrew",
+    "nx_home": "Home",
+    "nx_h_homebrew": "A  Open the homebrew menu",
+    "nx_h_home": "A  Go to the library"
 }

@@ -413,5 +413,9 @@
     "nx_diag_fix": "Reinstalá la parte marcada desde tu propio archivo con DBI, o desinstalala ahí (si es una actualización o un DLC) para que el juego abra sin ella.",
     "nx_diag_try_verify": "Todas las partes están. Comprobá los datos para encontrar archivos dañados.",
     "nx_diag_verify": "Comprobar datos",
-    "nx_diag_verify_started": "Comprobando los datos en segundo plano. El resultado aparece acá."
+    "nx_diag_verify_started": "Comprobando los datos en segundo plano. El resultado aparece acá.",
+    "nx_homebrew": "Homebrew",
+    "nx_home": "Inicio",
+    "nx_h_homebrew": "A  Abrir el menú de homebrew",
+    "nx_h_home": "A  Ir a la biblioteca"
 }

@@ -3620,8 +3620,8 @@ namespace ul::menu::ui {
         this->sheet_other_label = Text(pu::ui::DefaultFontSize::Small, nxt::T("other"));
         if(!this->sheet_icons_loaded) {
             this->sheet_icons_loaded = true;
-            static const char *const Names[6] = { "Play", "Album", "Library", "Headphones", "Power", "Bluetooth" };
-            for(u32 i = 0; i < 6; i++) {
+            static const char *const Names[10] = { "Play", "Album", "Library", "Headphones", "Power", "Bluetooth", "Homebrew", "Home", "Book", "CloseGame" };
+            for(u32 i = 0; i < 10; i++) {
                 this->sheet_icons[i] = TryFindLoadImage(std::string("ui/Main/NxDash/") + Names[i]);
             }
         }
@@ -3674,6 +3674,20 @@ namespace ul::menu::ui {
         this->sheet_bt_poll = 0.0;
         const auto dev = bt::GetConnectedAudioDevice();
         this->sheet_bt_connected = dev.name[0] != '\0';
+        if(this->sheet_bt_connected) {
+            // Bluetooth can report a device as connected while the sound still comes out of the
+            // console: the green dot only shows when the audio is really going to the headphones
+            static bool aud_tried = false;
+            static bool aud_ok = false;
+            if(!aud_tried) {
+                aud_tried = true;
+                aud_ok = R_SUCCEEDED(audctlInitialize());
+            }
+            AudioTarget target = AudioTarget_Invalid;
+            if(aud_ok && R_SUCCEEDED(audctlGetDefaultTarget(&target)) && (target != AudioTarget_Bluetooth)) {
+                this->sheet_bt_connected = false;
+            }
+        }
         if(this->sheet_bt_connected) {
             this->sheet_bt_name = std::string(dev.name, strnlen(dev.name, sizeof(dev.name)));
             this->sheet_bt_paired = true;
@@ -3734,7 +3748,7 @@ namespace ul::menu::ui {
         else if(this->sheet_zone == 1) {
             switch(this->SheetIconId(this->sheet_icon_sel)) {
                 case 0: {
-                    this->SheetExecute(static_cast<u32>(SheetAction::Album));
+                    this->SheetExecute(static_cast<u32>(SheetAction::Homebrew));
                     break;
                 }
                 case 1: {
@@ -4088,8 +4102,8 @@ namespace ul::menu::ui {
                 if(!f) {
                     FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(16.0) }, cx - isz / 2, icon_cy - isz / 2, isz, isz, isz / 2);
                 }
-                static const s32 IconMap[5] = { 1, 2, -1, 5, 4 };
-                auto icon = (id == 2) ? this->guide_icon : this->sheet_icons[IconMap[id]];
+                static const s32 IconMap[5] = { 6, 7, 8, 5, 9 };
+                auto icon = this->sheet_icons[IconMap[id]];
                 const auto danger = (id == 4) && f;
                 if(icon != nullptr) {
                     const auto isize = f ? 52 : 46;
@@ -4112,8 +4126,8 @@ namespace ul::menu::ui {
                 if(f) {
                     std::string label;
                     switch(id) {
-                        case 0: label = nxt::T("album"); break;
-                        case 1: label = nxt::T("library"); break;
+                        case 0: label = nxt::T("homebrew"); break;
+                        case 1: label = nxt::T("home"); break;
                         case 2: label = nxt::T("guide"); break;
                         case 3: label = this->sheet_bt_connected ? this->sheet_bt_name : nxt::T("bt"); break;
                         default: label = nxt::T("close"); break;
@@ -4169,8 +4183,8 @@ namespace ul::menu::ui {
                 }
                 else if(this->sheet_zone == 1) {
                     switch(this->SheetIconId(this->sheet_icon_sel)) {
-                        case 0: hint = nxt::T("h_album"); break;
-                        case 1: hint = nxt::T("h_library"); break;
+                        case 0: hint = nxt::T("h_homebrew"); break;
+                        case 1: hint = nxt::T("h_home"); break;
                         case 2: hint = nxt::T("h_guide_open"); break;
                         case 3: hint = this->sheet_bt_connected ? nxt::Sub(nxt::T("h_bt_open_on"), "name", this->sheet_bt_name) : nxt::T("h_bt_open"); break;
                         default: hint = nxt::T("h_close"); break;

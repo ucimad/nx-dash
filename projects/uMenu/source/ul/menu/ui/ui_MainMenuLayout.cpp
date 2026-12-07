@@ -898,6 +898,14 @@ namespace ul::menu::ui {
                     ShowAlbum();
                     break;
                 }
+                case EntryMenu::SheetAction::Homebrew: {
+                    // The homebrew menu opens as an applet, like the Album: the paused game stays paused
+                    pu::audio::PlaySfx(this->launch_hb_sfx);
+                    g_MenuApplication->FadeOutToNonLibraryApplet();
+                    UL_RC_ASSERT(smi::LaunchHomebrewLibraryApplet(ul::HbmenuPath, ul::HbmenuPath));
+                    g_MenuApplication->Finalize();
+                    break;
+                }
                 case EntryMenu::SheetAction::BluetoothPair: {
                     // Pairing lives in Settings: open its device search directly
                     ShowSettingsMenu();
