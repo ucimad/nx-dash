@@ -3719,7 +3719,8 @@ namespace ul::menu::ui {
                 }
                 break;
             }
-            case SheetAction::Album: {
+            case SheetAction::Album:
+            case SheetAction::Homebrew: {
                 if(this->sheet_action_cb) {
                     this->sheet_action_cb(act);
                 }
