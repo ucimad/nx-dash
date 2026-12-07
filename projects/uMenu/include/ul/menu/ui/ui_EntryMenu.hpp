@@ -18,6 +18,15 @@ namespace ul::menu::ui {
 
     class EntryMenu : public pu::ui::elm::Element {
         public:
+            struct GameOption {
+                std::string group;     // section title, shown when it differs from the previous row's
+                std::string label;
+                std::string sub;       // one quiet line under the label (optional)
+                bool danger;           // red text
+                bool confirm;          // asks "press A again" before running
+                s32 id;
+            };
+            using GameOptionCallback = std::function<void(const s32)>;
             enum class SwipeMode {
                 None,
                 LeftSingle,
@@ -400,6 +409,32 @@ namespace ul::menu::ui {
             void DuelClose(const bool pick);
             void DuelInput(const u64 keys_down, const pu::ui::TouchPoint touch_pos);
             void RenderDuel(pu::ui::render::Renderer::Ref &drawer);
+
+            // NX Dash: per-game options (X), a glass sheet with grouped quiet rows
+            bool gopt_open = false;
+            double gopt_anim = 0.0;
+            s32 gopt_sel = 0;
+            s32 gopt_confirm = -1;
+            double gopt_ly = 0.0;
+            bool gopt_ly_init = false;
+            bool gopt_touching = false;
+            s32 gopt_tx = 0;
+            s32 gopt_ty = 0;
+            std::vector<ShelfHit> gopt_hits;
+            std::vector<GameOption> gopt_items;
+            GameOptionCallback gopt_cb;
+            pu::sdl2::Texture gopt_icon = nullptr;
+            pu::sdl2::Texture gopt_title = nullptr;
+            pu::sdl2::Texture gopt_info = nullptr;
+            pu::sdl2::Texture gopt_hint = nullptr;
+            pu::sdl2::Texture gopt_sure = nullptr;
+            std::vector<pu::sdl2::Texture> gopt_labels;
+            std::vector<pu::sdl2::Texture> gopt_subs;
+            std::vector<pu::sdl2::Texture> gopt_groups;
+            void GameOptionsFree();
+            void GameOptionsInput(const u64 keys_down, const pu::ui::TouchPoint touch_pos);
+            void GameOptionsChoose(const s32 idx);
+            void RenderGameOptions(pu::ui::render::Renderer::Ref &drawer);
             pu::sdl2::TextureHandle::Ref IconForPos(const s32 pos, const bool load);
 
             // ---- NX Dash: easter eggs ----
@@ -735,8 +770,12 @@ namespace ul::menu::ui {
             void ToggleFlip();
             void RenderLayers(pu::ui::render::Renderer::Ref &drawer);
 
+            void GameOptionsOpen(pu::sdl2::Texture icon, const std::string &title, const std::string &info, const std::vector<GameOption> &opts, GameOptionCallback cb);
+            inline bool IsGameOptionsOpen() {
+                return this->gopt_open;
+            }
             inline bool IsModalOpen() {
-                return this->sheet_open || this->lock_open || this->flip_open || this->duel_open || this->br_open || (this->launch_t >= 0.0);
+                return this->sheet_open || this->lock_open || this->flip_open || this->duel_open || this->br_open || this->gopt_open || (this->launch_t >= 0.0);
             }
 
             inline bool IsLockOpen() {

@@ -532,57 +532,105 @@ namespace ul::menu::ui {
                         }
                     }
                     else if(cur_entry.Is<EntryType::Application>()) {
-                        std::vector<std::string> options = {};
-                        s32 cur_option_idx = 0;
-                        
-                        const auto has_app_take_over = g_GlobalSettings.cache_hb_takeover_app_id != cur_entry.app_info.app_id;
-                        s32 app_take_over_opt = -1;
-                        if(has_app_take_over) {
-                            options.push_back(GetLanguageString("app_take_over"));
-                            app_take_over_opt = cur_option_idx; cur_option_idx++;
+                        // NX Dash: the game's options, as the console's own HOME used to offer them
+                        // (minus the online ones), plus the shelf ones, in one glass sheet
+                        const auto app_id = cur_entry.app_info.app_id;
+                        const auto in_root = this->entry_menu->IsInRoot();
+                        const auto has_take_over = g_GlobalSettings.cache_hb_takeover_app_id != cur_entry.app_info.app_id;
+                        enum : s32 { OptMove = 1, OptNew, OptRemoveShelf, OptVerify, OptArchive, OptDelete, OptTakeOver };
+                        std::vector<EntryMenu::GameOption> opts;
+                        const auto g_shelf = nxt::T("gopt_g_shelf");
+                        const auto g_data = nxt::T("gopt_g_data");
+                        const auto g_more = nxt::T("gopt_g_more");
+                        opts.push_back({ g_shelf, nxt::T("opt_move"), "", false, false, OptMove });
+                        opts.push_back({ g_shelf, nxt::T("opt_new"), "", false, false, OptNew });
+                        if(!in_root) {
+                            opts.push_back({ g_shelf, nxt::T("opt_remove"), "", false, false, OptRemoveShelf });
+                        }
+                        opts.push_back({ g_data, nxt::T("diag_verify"), nxt::T("gopt_verify_sub"), false, false, OptVerify });
+                        opts.push_back({ g_data, nxt::T("gopt_archive"), nxt::T("gopt_archive_sub"), false, true, OptArchive });
+                        opts.push_back({ g_data, nxt::T("gopt_delete"), nxt::T("gopt_delete_sub"), true, true, OptDelete });
+                        if(has_take_over) {
+                            opts.push_back({ g_more, nxt::T("gopt_takeover"), nxt::T("gopt_takeover_sub"), false, false, OptTakeOver });
                         }
 
-                        // NX Dash: shelves are categories (top-level folders)
-                        options.push_back(nxt::T("opt_move"));
-                        const s32 move_cat_opt = cur_option_idx; cur_option_idx++;
-                        options.push_back(nxt::T("opt_new"));
-                        const s32 new_cat_opt = cur_option_idx; cur_option_idx++;
-                        options.push_back(nxt::T("diag_verify"));
-                        const s32 verify_opt = cur_option_idx; cur_option_idx++;
-
-                        const auto has_non_root_opts = !this->entry_menu->IsInRoot();
-                        s32 entry_move_parent_opt = -1;
-                        s32 entry_move_root_opt = -1;
-                        if(has_non_root_opts) {
-                            options.push_back(nxt::T("opt_remove"));
-                            entry_move_root_opt = cur_option_idx; cur_option_idx++;
-                        }
-
-                        options.push_back(GetLanguageString("cancel"));
-
-                        const auto option = g_MenuApplication->DisplayDialog(GetLanguageString("entry_options"), GetLanguageString("entry_action"), options, true);
-                        if(has_app_take_over && (option == app_take_over_opt)) {
-                            const auto option_2 = g_MenuApplication->DisplayDialog(GetLanguageString("app_launch"), GetLanguageString("app_take_over_select"), { GetLanguageString("yes"), GetLanguageString("cancel") }, true);
-                            if(option_2 == 0) {
-                                g_GlobalSettings.SetHomebrewTakeoverApplicationId(cur_entry.app_info.record.id);
-                                g_MenuApplication->ShowNotification(GetLanguageString("app_take_over_done"));
+                        // One line of facts: version, space used and where it lives
+                        std::string info = cur_entry.control.version.empty() ? std::string() : ("v" + cur_entry.control.version);
+                        {
+                            NsApplicationOccupiedSize occ = {};
+                            if(R_SUCCEEDED(nsCalculateApplicationOccupiedSize(app_id, &occ))) {
+                                u64 total = 0;
+                                bool on_sd = false;
+                                bool on_nand = false;
+                                for(u32 i = 0; i < 4; i++) {
+                                    const auto base = occ.unk_x0 + i * 0x20;
+                                    const auto storage = base[0];
+                                    u64 a = 0, p = 0, c = 0;
+                                    memcpy(&a, base + 0x08, sizeof(u64));
+                                    memcpy(&p, base + 0x10, sizeof(u64));
+                                    memcpy(&c, base + 0x18, sizeof(u64));
+                                    const auto sz = a + p + c;
+                                    if(sz == 0) {
+                                        continue;
+                                    }
+                                    total += sz;
+                                    if(storage == NcmStorageId_SdCard) {
+                                        on_sd = true;
+                                    }
+                                    else if(storage == NcmStorageId_BuiltInUser) {
+                                        on_nand = true;
+                                    }
+                                }
+                                if(total > 0) {
+                                    char buf[64];
+                                    const auto gb = (double)total / (1024.0 * 1024.0 * 1024.0);
+                                    if(gb >= 1.0) {
+                                        snprintf(buf, sizeof(buf), "%.1f GB", gb);
+                                    }
+                                    else {
+                                        snprintf(buf, sizeof(buf), "%.0f MB", (double)total / (1024.0 * 1024.0));
+                                    }
+                                    info += (info.empty() ? "" : "   ·   ") + std::string(buf);
+                                    if(on_sd || on_nand) {
+                                        info += "   ·   " + nxt::T((on_sd && !on_nand) ? "gopt_on_sd" : ((on_nand && !on_sd) ? "gopt_on_nand" : "gopt_on_both"));
+                                    }
+                                }
                             }
                         }
-                        if(option == move_cat_opt) {
-                            this->ShelfMoveEntryToCategory(cur_entry);
-                        }
-                        else if(option == new_cat_opt) {
-                            this->ShelfNewCategoryWithEntry(cur_entry);
-                        }
-                        else if(option == verify_opt) {
-                            this->NxStartVerify(cur_entry.app_info.app_id);
-                        }
-                        if(has_non_root_opts && (option == entry_move_parent_opt)) {
-                            this->MoveEntryToParentFolder(cur_entry);
-                        }
-                        if(has_non_root_opts && (option == entry_move_root_opt)) {
-                            this->MoveEntryToRoot(cur_entry);
-                        }
+
+                        const auto title = cur_entry.control.name;
+                        this->entry_menu->GameOptionsOpen(LoadApplicationIconTexture(app_id), title, info, opts, [this, app_id, cur_entry](const s32 id) {
+                            auto entry = cur_entry;
+                            switch(id) {
+                                case OptMove: this->ShelfMoveEntryToCategory(entry); break;
+                                case OptNew: this->ShelfNewCategoryWithEntry(entry); break;
+                                case OptRemoveShelf: this->MoveEntryToRoot(entry); break;
+                                case OptVerify: this->NxStartVerify(app_id); break;
+                                case OptArchive:
+                                case OptDelete: {
+                                    if(g_GlobalSettings.IsSuspended() && (g_GlobalSettings.system_status.suspended_app_id == app_id)) {
+                                        pu::audio::PlaySfx(this->error_sfx);
+                                        g_MenuApplication->ShowNotification(nxt::T("gopt_close_first"));
+                                        break;
+                                    }
+                                    const auto rc = (id == OptArchive) ? nsDeleteApplicationEntity(app_id) : nsDeleteApplicationCompletely(app_id);
+                                    if(R_SUCCEEDED(rc)) {
+                                        g_MenuApplication->ShowNotification(nxt::T((id == OptArchive) ? "gopt_archived" : "gopt_deleted"));
+                                        this->Reload();
+                                    }
+                                    else {
+                                        pu::audio::PlaySfx(this->error_sfx);
+                                        g_MenuApplication->ShowNotification(nxt::T("gopt_failed") + " " + util::FormatResultDisplay(rc));
+                                    }
+                                    break;
+                                }
+                                case OptTakeOver: {
+                                    g_GlobalSettings.SetHomebrewTakeoverApplicationId(entry.app_info.record.id);
+                                    g_MenuApplication->ShowNotification(GetLanguageString("app_take_over_done"));
+                                    break;
+                                }
+                            }
+                        });
                     }
                     else if(cur_entry.IsSpecial()) {
                         std::vector<std::string> options = { };

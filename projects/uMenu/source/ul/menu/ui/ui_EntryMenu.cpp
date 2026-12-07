@@ -1398,6 +1398,10 @@ namespace ul::menu::ui {
             this->DuelInput(keys_down, touch_pos);
             return;
         }
+        if(this->gopt_open) {
+            this->GameOptionsInput(keys_down, touch_pos);
+            return;
+        }
         if(this->defer_pending) {
             // Nothing to navigate until the entries are in
             return;
@@ -4794,6 +4798,7 @@ namespace ul::menu::ui {
         this->RenderFlip(drawer);
         this->RenderDuel(drawer);
         this->RenderBracket(drawer);
+        this->RenderGameOptions(drawer);
         this->RenderLock(drawer);
     }
 
@@ -5822,6 +5827,240 @@ namespace ul::menu::ui {
             // From the dice to the bracket: you choose who wins
             this->DuelClose(false);
             this->BracketOpen();
+        }
+    }
+
+    void EntryMenu::GameOptionsOpen(pu::sdl2::Texture icon, const std::string &title, const std::string &info, const std::vector<GameOption> &opts, GameOptionCallback cb) {
+        this->GameOptionsFree();
+        this->gopt_icon = icon;
+        this->gopt_items = opts;
+        this->gopt_cb = cb;
+        this->gopt_title = Text(pu::ui::DefaultFontSize::MediumLarge, title);
+        this->gopt_info = info.empty() ? nullptr : Text(pu::ui::DefaultFontSize::Small, info);
+        this->gopt_hint = Text(pu::ui::DefaultFontSize::Small, nxt::T("gopt_hint"));
+        this->gopt_sure = Text(pu::ui::DefaultFontSize::Medium, nxt::T("gopt_sure"));
+        std::string last_group;
+        for(const auto &o : this->gopt_items) {
+            this->gopt_labels.push_back(Text(pu::ui::DefaultFontSize::Medium, o.label));
+            this->gopt_subs.push_back(o.sub.empty() ? nullptr : Text(pu::ui::DefaultFontSize::Small, o.sub));
+            this->gopt_groups.push_back(((o.group != last_group) && !o.group.empty()) ? Text(pu::ui::DefaultFontSize::Small, o.group) : nullptr);
+            last_group = o.group;
+        }
+        this->gopt_sel = 0;
+        this->gopt_confirm = -1;
+        this->gopt_ly_init = false;
+        this->gopt_touching = false;
+        this->gopt_open = true;
+        this->NxSfx(3);
+    }
+
+    void EntryMenu::GameOptionsFree() {
+        Free(this->gopt_icon);
+        Free(this->gopt_title);
+        Free(this->gopt_info);
+        Free(this->gopt_hint);
+        Free(this->gopt_sure);
+        for(auto &t : this->gopt_labels) {
+            Free(t);
+        }
+        for(auto &t : this->gopt_subs) {
+            Free(t);
+        }
+        for(auto &t : this->gopt_groups) {
+            Free(t);
+        }
+        this->gopt_labels.clear();
+        this->gopt_subs.clear();
+        this->gopt_groups.clear();
+        this->gopt_items.clear();
+        this->gopt_hits.clear();
+    }
+
+    void EntryMenu::GameOptionsChoose(const s32 idx) {
+        if((idx < 0) || (idx >= (s32)this->gopt_items.size())) {
+            return;
+        }
+        const auto &o = this->gopt_items.at(idx);
+        if(o.confirm && (this->gopt_confirm != idx)) {
+            // Destructive: the row turns into "press A again"
+            this->gopt_confirm = idx;
+            this->NxSfx(6);
+            this->Haptic(0.35f, 140.0f, 0.04);
+            return;
+        }
+        const auto id = o.id;
+        auto cb = this->gopt_cb;
+        this->gopt_open = false;
+        this->NxSfx(2);
+        if(cb) {
+            cb(id);
+        }
+    }
+
+    void EntryMenu::GameOptionsInput(const u64 keys_down, const pu::ui::TouchPoint touch_pos) {
+        if(!touch_pos.IsEmpty()) {
+            this->gopt_touching = true;
+            this->gopt_tx = touch_pos.x;
+            this->gopt_ty = touch_pos.y;
+            return;
+        }
+        if(this->gopt_touching) {
+            this->gopt_touching = false;
+            for(const auto &hit : this->gopt_hits) {
+                if(Hit(this->gopt_tx, this->gopt_ty, hit.x, hit.y, hit.w, hit.h)) {
+                    if(hit.pos < 0) {
+                        return;
+                    }
+                    if(this->gopt_sel != hit.pos) {
+                        this->gopt_confirm = -1;
+                    }
+                    this->gopt_sel = hit.pos;
+                    this->GameOptionsChoose(hit.pos);
+                    return;
+                }
+            }
+            this->gopt_open = false;
+            this->NxSfx(4);
+            return;
+        }
+        const auto n = (s32)this->gopt_items.size();
+        if(keys_down & HidNpadButton_B) {
+            this->gopt_open = false;
+            this->NxSfx(4);
+            return;
+        }
+        if(keys_down & HidNpadButton_A) {
+            this->GameOptionsChoose(this->gopt_sel);
+            return;
+        }
+        const auto prev = this->gopt_sel;
+        if(keys_down & HidNpadButton_AnyUp) {
+            this->gopt_sel = std::max(0, this->gopt_sel - 1);
+        }
+        else if(keys_down & HidNpadButton_AnyDown) {
+            this->gopt_sel = std::min(n - 1, this->gopt_sel + 1);
+        }
+        if(this->gopt_sel != prev) {
+            this->gopt_confirm = -1;
+            this->NxSfx(0);
+            this->Haptic(0.18f, 160.0f, 0.015);
+        }
+        else if(keys_down & (HidNpadButton_AnyUp | HidNpadButton_AnyDown)) {
+            this->NxSfx(1);
+            this->Haptic(0.3f, 120.0f, 0.03);
+        }
+    }
+
+    void EntryMenu::RenderGameOptions(pu::ui::render::Renderer::Ref &drawer) {
+        this->gopt_anim = this->FxApproach(this->gopt_anim, this->gopt_open ? 1.0 : 0.0, this->gopt_open ? 0.20 : 0.30);
+        if(!this->gopt_open && (this->gopt_anim < 0.004)) {
+            if(this->gopt_title != nullptr) {
+                this->GameOptionsFree();
+            }
+            this->gopt_anim = 0.0;
+            return;
+        }
+        const auto a = SmoothStep(this->gopt_anim);
+        const auto ca = [&](const double v) {
+            return (u8)std::clamp(v * a, 0.0, 255.0);
+        };
+        const s32 sw = pu::ui::render::ScreenWidth;
+        const s32 sh = pu::ui::render::ScreenHeight;
+        drawer->RenderRectangleFill({ 0x06, 0x07, 0x0B, ca(170.0) }, 0, 0, sw, sh);
+
+        // Vidrio NX: panel radius 34, rows radius 22, three text strengths (255 / 180 / 115)
+        constexpr s32 PanelR = 34;
+        constexpr s32 RowR = 22;
+        constexpr s32 RowH = 76;
+        constexpr s32 RowSubH = 98;
+        constexpr s32 GroupH = 52;
+        const s32 pw = 1120;
+        const s32 pad = 56;
+        const s32 cover = 260;
+        const s32 lx = pad + cover + 48;
+        const s32 lw = pw - lx - pad;
+
+        s32 list_h = 0;
+        for(s32 i = 0; i < (s32)this->gopt_items.size(); i++) {
+            if(this->gopt_groups.at(i) != nullptr) {
+                list_h += GroupH;
+            }
+            list_h += (this->gopt_subs.at(i) != nullptr) ? RowSubH : RowH;
+        }
+        const s32 head_h = 64 + ((this->gopt_info != nullptr) ? 40 : 0) + 24;
+        const s32 ph = std::min(sh - 80, std::max(cover + pad * 2, pad + head_h + list_h + 58 + pad - 20));
+        const s32 px = (sw - pw) / 2;
+        const s32 py = (sh - ph) / 2 + (s32)((1.0 - a) * 40.0);
+        RenderGlass(drawer, px, py, pw, ph, PanelR, a, 205);
+
+        this->gopt_hits.clear();
+        this->gopt_hits.push_back({ -1, px, py, pw, ph });
+
+        // The game, on the left
+        if(this->gopt_icon != nullptr) {
+            drawer->RenderTexture(this->gopt_icon, px + pad, py + pad, pu::ui::render::TextureRenderOptions(ca(255.0), cover, cover, {}, {}, {}));
+        }
+
+        // Title and one quiet line of facts
+        s32 y = py + pad - 6;
+        RenderTextFit(drawer, this->gopt_title, (double)(px + lx), y, (double)lw, ca(255.0), false);
+        y += 64;
+        if(this->gopt_info != nullptr) {
+            RenderTextFit(drawer, this->gopt_info, (double)(px + lx), y, (double)lw, ca(115.0), false);
+            y += 40;
+        }
+        y += 24;
+
+        // Rows: compute the lens target first so it slides under the text
+        std::vector<s32> row_y;
+        std::vector<s32> row_h;
+        {
+            s32 yy = y;
+            for(s32 i = 0; i < (s32)this->gopt_items.size(); i++) {
+                if(this->gopt_groups.at(i) != nullptr) {
+                    yy += GroupH;
+                }
+                const auto hh = (this->gopt_subs.at(i) != nullptr) ? RowSubH : RowH;
+                row_y.push_back(yy);
+                row_h.push_back(hh);
+                yy += hh;
+            }
+        }
+        if(!row_y.empty()) {
+            const auto tgt = (double)row_y.at(this->gopt_sel);
+            if(!this->gopt_ly_init) {
+                this->gopt_ly_init = true;
+                this->gopt_ly = tgt;
+            }
+            this->gopt_ly = this->FxApproach(this->gopt_ly, tgt, 0.30);
+            const auto lh = row_h.at(this->gopt_sel) - 8;
+            RenderGlass(drawer, px + lx - 20, (s32)this->gopt_ly, lw + 40, lh, RowR, a, 160);
+            FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(22.0) }, px + lx - 20, (s32)this->gopt_ly, lw + 40, lh / 2, RowR);
+        }
+        for(s32 i = 0; i < (s32)this->gopt_items.size(); i++) {
+            const auto &o = this->gopt_items.at(i);
+            const auto f = i == this->gopt_sel;
+            if(this->gopt_groups.at(i) != nullptr) {
+                Draw(drawer, this->gopt_groups.at(i), px + lx, row_y.at(i) - GroupH + 16, ca(115.0));
+            }
+            const auto sure = (this->gopt_confirm == i);
+            auto label = sure ? this->gopt_sure : this->gopt_labels.at(i);
+            const auto has_sub = !sure && (this->gopt_subs.at(i) != nullptr);
+            const auto ly = row_y.at(i) + (has_sub ? 12 : (row_h.at(i) - 8 - TexH(label)) / 2);
+            if(o.danger || sure) {
+                SDL_SetTextureColorMod(label, 0xFF, 0x6B, 0x5E);
+            }
+            RenderTextFit(drawer, label, (double)(px + lx), ly, (double)lw, ca(f ? 255.0 : 180.0), false);
+            if(o.danger || sure) {
+                SDL_SetTextureColorMod(label, 0xFF, 0xFF, 0xFF);
+            }
+            if(has_sub) {
+                RenderTextFit(drawer, this->gopt_subs.at(i), (double)(px + lx), ly + TexH(label) + 4, (double)lw, ca(f ? 160.0 : 115.0), false);
+            }
+            this->gopt_hits.push_back({ i, px + lx - 20, row_y.at(i), lw + 40, row_h.at(i) - 8 });
+        }
+        if(this->gopt_hint != nullptr) {
+            Draw(drawer, this->gopt_hint, px + lx, py + ph - pad + 8, ca(115.0));
         }
     }
 
