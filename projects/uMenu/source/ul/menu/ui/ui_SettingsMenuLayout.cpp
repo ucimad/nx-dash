@@ -224,7 +224,8 @@ namespace ul::menu::ui {
                         u64 unix_time = 0;
                         std::string source;
                         auto rc = nxdash::clock::FetchInternetTime(unix_time, source);
-                        if(R_SUCCEEDED(rc)) {
+                        bool fetched = R_SUCCEEDED(rc);
+                        if(fetched) {
                             rc = nxdash::clock::SetConsoleTime(unix_time);
                         }
                         if(R_SUCCEEDED(rc)) {
@@ -233,7 +234,7 @@ namespace ul::menu::ui {
                         }
                         char code[32];
                         snprintf(code, sizeof(code), " (0x%X)", rc);
-                        g_MenuApplication->DisplayDialog(GetLanguageString("nx_clock_datetime"), GetLanguageString("nx_clock_sync_failed") + code, { GetLanguageString("ok") }, true);
+                        g_MenuApplication->DisplayDialog(GetLanguageString("nx_clock_datetime"), GetLanguageString(fetched ? "nx_clock_set_failed" : "nx_clock_sync_failed") + code, { GetLanguageString("ok") }, true);
                         return SettingResult::NoChange;
                     }
                     else if(opt == 1) {
@@ -257,9 +258,16 @@ namespace ul::menu::ui {
                             if(R_SUCCEEDED(rc)) {
                                 int d = 0, m = 0, y = 0, hh = 0, mm = 0;
                                 u64 unix_time = 0;
-                                if((sscanf(input, "%d/%d/%d %d:%d", &d, &m, &y, &hh, &mm) == 5) && (d >= 1) && (d <= 31) && (m >= 1) && (m <= 12) && (y >= 2024) && (y <= 2099) && (hh >= 0) && (hh <= 23) && (mm >= 0) && (mm <= 59) && R_SUCCEEDED(nxdash::clock::LocalToPosix(y, m, d, hh, mm, unix_time)) && R_SUCCEEDED(nxdash::clock::SetConsoleTime(unix_time))) {
-                                    g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_synced") + " " + nxdash::clock::FormatNow(), 3000);
-                                    return SettingResult::Changed;
+                                if((sscanf(input, "%d/%d/%d %d:%d", &d, &m, &y, &hh, &mm) == 5) && (d >= 1) && (d <= 31) && (m >= 1) && (m <= 12) && (y >= 2024) && (y <= 2099) && (hh >= 0) && (hh <= 23) && (mm >= 0) && (mm <= 59) && R_SUCCEEDED(nxdash::clock::LocalToPosix(y, m, d, hh, mm, unix_time))) {
+                                    const auto set_rc = nxdash::clock::SetConsoleTime(unix_time);
+                                    if(R_SUCCEEDED(set_rc)) {
+                                        g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_synced") + " " + nxdash::clock::FormatNow(), 3000);
+                                        return SettingResult::Changed;
+                                    }
+                                    char code[32];
+                                    snprintf(code, sizeof(code), " (0x%X)", set_rc);
+                                    g_MenuApplication->DisplayDialog(GetLanguageString("nx_clock_datetime"), GetLanguageString("nx_clock_set_failed") + code, { GetLanguageString("ok") }, true);
+                                    return SettingResult::NoChange;
                                 }
                                 g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_manual_bad"), 3000);
                             }

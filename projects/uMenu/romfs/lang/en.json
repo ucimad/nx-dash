@@ -448,5 +448,6 @@
     "nx_clock_manual_guide": "DD/MM/YYYY HH:MM",
     "nx_clock_manual_bad": "That date doesn't look right. Use DD/MM/YYYY HH:MM",
     "nx_clock_tz_guide": "e.g. America/Argentina/Buenos_Aires",
-    "nx_clock_tz_bad": "That time zone doesn't exist"
+    "nx_clock_tz_bad": "That time zone doesn't exist",
+    "nx_clock_set_failed": "The console didn't accept the new time."
 }

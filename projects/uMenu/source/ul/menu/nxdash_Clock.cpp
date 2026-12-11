@@ -304,28 +304,79 @@ namespace ul::menu::nxdash::clock {
     }
 
     Result SetConsoleTime(const u64 unix_time) {
-        // A manual clock: the network correction would otherwise pull it back to the (never synced) network time
-        bool auto_on = false;
-        if(R_SUCCEEDED(GetAutoCorrection(auto_on)) && auto_on) {
-            const auto rc = SetAutoCorrection(false);
-            UL_LOG_INFO("[nxdash] clock: auto correction off: 0x%X", rc);
-        }
+        // FW 21 refuses writes to the user clock from every port (2116-0001, permission denied).
+        // What works (QuickNTP's way): write the network clock through time:s, then let the
+        // "synchronize clock via internet" correction copy it into the user clock the console shows.
+        Result last_rc = ResultSuccess;
 
-        auto rc = timeSetCurrentTime(TimeType_UserSystemClock, unix_time);
-        if(R_FAILED(rc)) {
-            UL_LOG_WARN("[nxdash] clock: time:a user clock write failed: 0x%X", rc);
-            rc = SetUserClockViaPort("time:s", unix_time);
-            if(R_FAILED(rc)) {
-                UL_LOG_WARN("[nxdash] clock: time:s user clock write failed: 0x%X", rc);
-                rc = SetUserClockViaPort("time:su", unix_time);
+        // 1. Network clock, through time:s (cmd 1 = GetStandardNetworkSystemClock, then ISystemClock cmd 1 = SetCurrentTime)
+        Result net_rc = ResultClockFailed;
+        {
+            Service time_srv;
+            net_rc = smGetService(&time_srv, "time:s");
+            if(R_SUCCEEDED(net_rc)) {
+                Service clock_srv;
+                net_rc = serviceDispatch(&time_srv, 1, .out_num_objects = 1, .out_objects = &clock_srv);
+                if(R_SUCCEEDED(net_rc)) {
+                    net_rc = serviceDispatchIn(&clock_srv, 1, unix_time);
+                    serviceClose(&clock_srv);
+                }
+                serviceClose(&time_srv);
             }
         }
-        if(R_SUCCEEDED(rc)) {
+        UL_LOG_INFO("[nxdash] clock: network clock write: 0x%X", net_rc);
+
+        // 2. Turn the automatic correction on (live in the time service, and in the stored setting)
+        Result auto_rc = SetAutoCorrection(true);
+        if(R_FAILED(auto_rc)) {
+            for(const auto port: { "time:su", "time:s" }) {
+                Service srv;
+                if(R_SUCCEEDED(smGetService(&srv, port))) {
+                    const u8 on = 1;
+                    auto_rc = serviceDispatchIn(&srv, 101, on);
+                    serviceClose(&srv);
+                    if(R_SUCCEEDED(auto_rc)) {
+                        break;
+                    }
+                }
+            }
+        }
+        const auto setsys_rc = setsysSetUserSystemClockAutomaticCorrectionEnabled(true);
+        UL_LOG_INFO("[nxdash] clock: auto correction on: 0x%X (setsys 0x%X)", auto_rc, setsys_rc);
+
+        // 3. Direct user clock write, in case this firmware does allow it
+        auto user_rc = timeSetCurrentTime(TimeType_UserSystemClock, unix_time);
+        if(R_FAILED(user_rc)) {
+            user_rc = SetUserClockViaPort("time:su", unix_time);
+        }
+        UL_LOG_INFO("[nxdash] clock: user clock write: 0x%X", user_rc);
+
+        // 4. Did the clock the console shows actually move?
+        svcSleepThread(300'000'000ul);
+        u64 now = 0;
+        const auto get_rc = timeGetCurrentTime(TimeType_UserSystemClock, &now);
+        const auto diff = (s64)now - (s64)unix_time;
+        UL_LOG_INFO("[nxdash] clock: user clock now %llu (diff %lld)", (unsigned long long)now, (long long)diff);
+        if(R_SUCCEEDED(get_rc) && (diff > -120) && (diff < 120)) {
             __libnx_init_time();
             RefreshIntroBootMarker();
-            UL_LOG_INFO("[nxdash] clock: set to %llu", (unsigned long long)unix_time);
+            return ResultSuccess;
         }
-        return rc;
+
+        // Report the step that failed first
+        if(R_FAILED(net_rc)) {
+            last_rc = net_rc;
+        }
+        else if(R_FAILED(auto_rc)) {
+            last_rc = auto_rc;
+        }
+        else if(R_FAILED(user_rc)) {
+            last_rc = user_rc;
+        }
+        else {
+            last_rc = ResultClockFailed;
+        }
+        return last_rc;
     }
 
     Result LocalToPosix(const int year, const int month, const int day, const int hour, const int minute, u64 &out_unix) {

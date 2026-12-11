@@ -448,5 +448,6 @@
     "nx_clock_manual_guide": "DD/MM/AAAA HH:MM",
     "nx_clock_manual_bad": "Esa fecha no cierra. Usá DD/MM/AAAA HH:MM",
     "nx_clock_tz_guide": "Ej.: America/Argentina/Buenos_Aires",
-    "nx_clock_tz_bad": "Esa zona horaria no existe"
+    "nx_clock_tz_bad": "Esa zona horaria no existe",
+    "nx_clock_set_failed": "La consola no aceptó la hora nueva."
 }
