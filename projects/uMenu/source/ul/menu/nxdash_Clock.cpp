@@ -2,6 +2,7 @@
 #include <ul/ul_Result.hpp>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
 #include <netdb.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -60,7 +61,7 @@ namespace ul::menu::nxdash::clock {
             if(!Resolve(host, "123", SOCK_DGRAM, addr)) {
                 return false;
             }
-            const auto fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+            const auto fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
             if(fd < 0) {
                 return false;
             }
@@ -69,7 +70,7 @@ namespace ul::menu::nxdash::clock {
             pkt[0] = 0x23;   // LI 0, version 4, mode 3 (client)
             bool ok = false;
             for(u32 attempt = 0; (attempt < 1) && !ok; attempt++) {
-                if(sendto(fd, pkt, sizeof(pkt), 0, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != (ssize_t)sizeof(pkt)) {
+                if(::sendto(fd, pkt, sizeof(pkt), 0, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != (ssize_t)sizeof(pkt)) {
                     break;
                 }
                 pollfd pfd = { .fd = fd, .events = POLLIN, .revents = 0 };
@@ -77,7 +78,7 @@ namespace ul::menu::nxdash::clock {
                     continue;
                 }
                 u8 resp[48] = {};
-                const auto n = recv(fd, resp, sizeof(resp), 0);
+                const auto n = ::recv(fd, resp, sizeof(resp), 0);
                 if(n < 48) {
                     continue;
                 }
@@ -98,7 +99,7 @@ namespace ul::menu::nxdash::clock {
                     ok = true;
                 }
             }
-            close(fd);
+            ::close(fd);
             return ok;
         }
 
@@ -155,7 +156,7 @@ namespace ul::menu::nxdash::clock {
             if(!Resolve(host, "80", SOCK_STREAM, addr)) {
                 return false;
             }
-            const auto fd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            const auto fd = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
             if(fd < 0) {
                 return false;
             }
@@ -163,7 +164,7 @@ namespace ul::menu::nxdash::clock {
             do {
                 const auto flags = fcntl(fd, F_GETFL, 0);
                 fcntl(fd, F_SETFL, flags | O_NONBLOCK);
-                if(connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+                if(::connect(fd, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
                     pollfd pfd = { .fd = fd, .events = POLLOUT, .revents = 0 };
                     if(poll(&pfd, 1, 4000) <= 0) {
                         break;
@@ -178,7 +179,7 @@ namespace ul::menu::nxdash::clock {
 
                 char req[192];
                 const auto req_len = snprintf(req, sizeof(req), "HEAD / HTTP/1.1\r\nHost: %s\r\nUser-Agent: NXDash\r\nConnection: close\r\n\r\n", host);
-                if(send(fd, req, req_len, 0) != req_len) {
+                if(::send(fd, req, req_len, 0) != req_len) {
                     break;
                 }
 
@@ -189,7 +190,7 @@ namespace ul::menu::nxdash::clock {
                     if(poll(&pfd, 1, 4000) <= 0) {
                         break;
                     }
-                    const auto n = recv(fd, buf + total, sizeof(buf) - 1 - total, 0);
+                    const auto n = ::recv(fd, buf + total, sizeof(buf) - 1 - total, 0);
                     if(n <= 0) {
                         break;
                     }
@@ -200,7 +201,7 @@ namespace ul::menu::nxdash::clock {
                 }
                 ok = ParseHttpDate(buf, out_unix);
             } while(false);
-            close(fd);
+            ::close(fd);
             return ok;
         }
 
