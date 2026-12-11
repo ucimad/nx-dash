@@ -1,5 +1,6 @@
 
 #pragma once
+#include <ul/menu/ui/ui_NxSettings.hpp>
 #include <ul/menu/ui/ui_IMenuLayout.hpp>
 #include <ul/menu/ui/ui_InputBar.hpp>
 #include <ul/cfg/cfg_Config.hpp>
@@ -64,6 +65,10 @@ namespace ul::menu::ui {
         ConsoleDateTime
     };
 
+    // NX Dash: run one of uLaunch's own setting actions / read its value, for the new settings view
+    bool SettingsRun(const Setting setting);
+    std::string SettingsValue(const Setting setting);
+
     class SettingsMenuLayout : public IMenuLayout {
         public:
             static constexpr u32 SettingsMenuWidth = 1770;
@@ -89,6 +94,7 @@ namespace ul::menu::ui {
             pu::audio::Sfx setting_menu_move_sfx;
             SettingMenu cur_menu;
             SettingSubmenu cur_submenu;
+            NxSettings::Ref nx;
 
         public:
             SettingsMenuLayout();
@@ -100,6 +106,7 @@ namespace ul::menu::ui {
             void DisposeSfx() override;
 
             inline void Rewind() {
+                this->nx->Reset();
                 this->settings_menu_temp_x_offset = 0;
                 this->cur_menu = static_cast<SettingMenu>(0);
                 this->cur_submenu = SettingSubmenu::None;

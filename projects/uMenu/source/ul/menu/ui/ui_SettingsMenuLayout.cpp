@@ -1001,6 +1001,33 @@ namespace ul::menu::ui {
 
     }
 
+    bool SettingsRun(const Setting setting) {
+        for(auto &entry: g_SettingMenuEntries) {
+            if((entry.setting == setting) && entry.editable && (entry.select_cb != nullptr)) {
+                SettingSubmenu dummy = SettingSubmenu::None;
+                const auto res = entry.select_cb(dummy);
+                if(res == SettingResult::Changed) {
+                    g_GlobalSettings.SaveConfig();
+                    return true;
+                }
+                return false;
+            }
+        }
+        return false;
+    }
+
+    std::string SettingsValue(const Setting setting) {
+        for(auto &entry: g_SettingMenuEntries) {
+            if(entry.setting == setting) {
+                if(entry.dyn_value_cb != nullptr) {
+                    return entry.dyn_value_cb();
+                }
+                return entry.static_value;
+            }
+        }
+        return "";
+    }
+
     SettingsMenuLayout::SettingsMenuLayout() : IMenuLayout(), base_menu_x(0), settings_menu_temp_x_offset(0), settings_menu_temp_x_offset_incr(), move_goal_menu(static_cast<SettingMenu>(0)), inputs_changed(false) {
         LoadSettings();
         this->cur_menu = static_cast<SettingMenu>(0);
@@ -1036,6 +1063,18 @@ namespace ul::menu::ui {
         this->inputs_changed = true;
 
         this->Add(GetScreenCaptureBackground());
+
+        // NX Dash: the new settings view draws everything; the old list stays only as the data behind it
+        this->menu_text->SetVisible(false);
+        this->submenu_text->SetVisible(false);
+        this->settings_menu->SetVisible(false);
+        this->settings_menu_temp->SetVisible(false);
+        this->input_bar->SetVisible(false);
+        this->nx = NxSettings::New();
+        this->nx->SetOnExit([]() {
+            g_MenuApplication->LoadMenu(MenuType::Main);
+        });
+        this->Add(this->nx);
     }
 
     void SettingsMenuLayout::LoadSfx() {
@@ -1052,127 +1091,14 @@ namespace ul::menu::ui {
         pu::audio::DestroySfx(this->setting_menu_move_sfx);
     }
 
-    void SettingsMenuLayout::OnMenuInput(const u64 keys_down, const u64 keys_up, const u64 keys_held, const pu::ui::TouchPoint touch_pos) {
+    void SettingsMenuLayout::OnMenuInput(const u64, const u64, const u64, const pu::ui::TouchPoint) {
         UpdateScreenCaptureBackground(false);
-
-        const auto is_in_submenu = this->cur_submenu != SettingSubmenu::None;
-        const auto can_move_left = !is_in_submenu && (static_cast<u32>(this->cur_menu) > 0) && (this->settings_menu_temp_x_offset == 0);
-        const auto can_move_right = !is_in_submenu && ((static_cast<u32>(this->cur_menu) + 1) < static_cast<u32>(SettingMenu::Count)) && (this->settings_menu_temp_x_offset == 0);
-
-        if(this->settings_menu_temp_x_offset_incr.Increment(this->settings_menu_temp_x_offset)) {
-            this->settings_menu_temp_x_offset = 0;
-            this->settings_menu->SetX(this->base_menu_x);
-            this->settings_menu_temp->SetVisible(false);
-            this->cur_menu = this->move_goal_menu;
-            this->inputs_changed = true;
-        }
-        else if(this->settings_menu_temp_x_offset != 0) {
-            if(this->settings_menu_temp_x_offset > 0) {
-                this->settings_menu->SetX(this->base_menu_x + this->settings_menu_temp_x_offset - pu::ui::render::ScreenWidth);
-            }
-            else {
-                this->settings_menu->SetX(this->base_menu_x + this->settings_menu_temp_x_offset + pu::ui::render::ScreenWidth);
-            }
-            this->settings_menu_temp->SetX(this->base_menu_x + this->settings_menu_temp_x_offset);
-        }
-
-        if(keys_down & HidNpadButton_B) {
-            pu::audio::PlaySfx(this->back_sfx);
-
-            if(is_in_submenu) {
-                g_MenuApplication->SetBackgroundFade();
-                g_MenuApplication->FadeOut();
-
-                for(auto &setting_submenu: g_SettingSubmenuEntries) {
-                    if(setting_submenu.submenu == this->cur_submenu) {
-                        if(setting_submenu.exit_cb != nullptr) {
-                            setting_submenu.exit_cb();
-                        }
-                        break;
-                    }
-                }
-
-                this->cur_submenu = SettingSubmenu::None;
-                this->inputs_changed = true;
-                this->Reload(false);
-
-                g_MenuApplication->FadeIn();
-            }
-            else {
-                g_MenuApplication->LoadMenu(MenuType::Main);
-            }
-        }
-        else if((keys_down & HidNpadButton_L) || (keys_down & HidNpadButton_ZL) || (keys_down & HidNpadButton_Left)) {
-            if(can_move_left) {
-                pu::audio::PlaySfx(this->setting_menu_move_sfx);
-
-                this->settings_menu_temp->SetVisible(true);
-                std::swap(this->settings_menu, this->settings_menu_temp);
-                
-                const auto old_menu = this->cur_menu;
-                this->cur_menu = static_cast<SettingMenu>(static_cast<u32>(this->cur_menu) - 1);
-                this->Reload(false);
-                this->cur_menu = old_menu;
-
-                this->settings_menu_temp_x_offset = 0;
-                this->move_goal_menu = static_cast<SettingMenu>(static_cast<u32>(this->cur_menu) - 1);
-                this->settings_menu_temp_x_offset_incr.StartFromZero(SettingsMenuTempXOffsetSteps, pu::ui::render::ScreenWidth);
-            }
-        }
-        else if((keys_down & HidNpadButton_R) || (keys_down & HidNpadButton_ZR) || (keys_down & HidNpadButton_Right)) {
-            if(can_move_right) {
-                pu::audio::PlaySfx(this->setting_menu_move_sfx);
-
-                this->settings_menu_temp->SetVisible(true);
-                std::swap(this->settings_menu, this->settings_menu_temp);
-
-                const auto old_menu = this->cur_menu;
-                this->cur_menu = static_cast<SettingMenu>(static_cast<u32>(this->cur_menu) + 1);
-                this->Reload(false);
-                this->cur_menu = old_menu;
-
-                this->settings_menu_temp_x_offset = 0;
-                this->move_goal_menu = static_cast<SettingMenu>(static_cast<u32>(this->cur_menu) + 1);
-                this->settings_menu_temp_x_offset_incr.StartFromZero(SettingsMenuTempXOffsetSteps, -pu::ui::render::ScreenWidth);
-            }
-        }
-
-        //////////////////////////////
-
-        // Submenus that may require reloading
-
-        if(this->cur_submenu == SettingSubmenu::Bluetooth_BluetoothAudioPaired) {
-            const auto has_connected_changes = bt::HasConnectedAudioDeviceChanges();
-            const auto has_paired_changes = bt::HasPairedAudioDeviceChanges();
-            if(has_connected_changes || has_paired_changes) {
-                this->Reload(true);
-            }
-        }
-        else if(this->cur_submenu == SettingSubmenu::Bluetooth_BluetoothAudioDiscover) {
-            if(bt::HasDiscoveredAudioDeviceChanges()) {
-                this->Reload(true);
-            }
-        }
-
-        //////////////////////////////
-
-        if(this->inputs_changed) {
-            this->inputs_changed = false;
-
-            this->input_bar->ClearInputs();
-            this->input_bar->AddSetInput(HidNpadButton_A, GetLanguageString("input_settings_select"));
-            if(can_move_left) {
-                this->input_bar->AddSetInput(HidNpadButton_L | HidNpadButton_ZL | InputBar::MetaDpadNpadButton, GetLanguageString("input_settings_left"));
-            }
-            if(can_move_right) {
-                this->input_bar->AddSetInput(HidNpadButton_R | HidNpadButton_ZR | InputBar::MetaDpadNpadButton, GetLanguageString("input_settings_right"));
-            }
-            this->input_bar->AddSetInput(HidNpadButton_B, GetLanguageString("input_settings_back"));
-        }
+        // Input goes to the NX Dash settings view (an element of this layout)
     }
 
     bool SettingsMenuLayout::OnHomeButtonPress() {
         pu::audio::PlaySfx(this->back_sfx);
+        this->nx->Close();
 
         if(this->cur_submenu != SettingSubmenu::None) {
             for(auto &setting_submenu: g_SettingSubmenuEntries) {
@@ -1190,6 +1116,9 @@ namespace ul::menu::ui {
     }
 
     void SettingsMenuLayout::Reload(const bool soft) {
+        this->nx->Refresh();
+        this->settings_menu->SetVisible(false);
+        this->settings_menu_temp->SetVisible(false);
         if(this->cur_submenu != SettingSubmenu::None) {
             this->submenu_text->SetVisible(true);
             this->submenu_text->SetText(GetSubmenuName(this->cur_submenu));
@@ -1273,17 +1202,13 @@ namespace ul::menu::ui {
 
     void SettingsMenuLayout::OpenSubmenu(const SettingMenu menu, const SettingSubmenu submenu) {
         this->cur_menu = menu;
-        for(auto &setting_submenu: g_SettingSubmenuEntries) {
-            if(setting_submenu.submenu == submenu) {
-                if(setting_submenu.init_cb != nullptr) {
-                    setting_submenu.init_cb();
-                }
-                break;
-            }
+        this->cur_submenu = SettingSubmenu::None;
+        if(submenu == SettingSubmenu::Bluetooth_BluetoothAudioDiscover) {
+            this->nx->OpenPage("bluetooth", "pair");
         }
-        this->cur_submenu = submenu;
-        this->inputs_changed = true;
-        this->Reload(true);
+        else {
+            this->nx->OpenPage("bluetooth", "");
+        }
     }
 
 }
