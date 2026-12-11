@@ -437,5 +437,16 @@
     "nx_gopt_close_first": "Close the game first",
     "nx_gopt_archived": "Archived. Your saves are safe.",
     "nx_gopt_deleted": "Deleted. Your saves are safe.",
-    "nx_gopt_failed": "Couldn't do it:"
+    "nx_gopt_failed": "Couldn't do it:",
+    "nx_clock_datetime": "Date and time",
+    "nx_clock_info": "Set the console clock from the internet or by hand. It never talks to Nintendo.",
+    "nx_clock_now": "Now:",
+    "nx_clock_sync": "Sync over internet",
+    "nx_clock_manual": "Set by hand",
+    "nx_clock_synced": "Clock set:",
+    "nx_clock_sync_failed": "Couldn't get the time from the internet. Check the Wi-Fi connection, or set it by hand.",
+    "nx_clock_manual_guide": "DD/MM/YYYY HH:MM",
+    "nx_clock_manual_bad": "That date doesn't look right. Use DD/MM/YYYY HH:MM",
+    "nx_clock_tz_guide": "e.g. America/Argentina/Buenos_Aires",
+    "nx_clock_tz_bad": "That time zone doesn't exist"
 }

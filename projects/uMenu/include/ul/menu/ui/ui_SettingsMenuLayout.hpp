@@ -60,7 +60,8 @@ namespace ul::menu::ui {
         BluetoothAudioPaired,
         BluetoothAudioDiscover,
         LaunchHomebrewApplicationByDefault,
-        NxDashLanguage
+        NxDashLanguage,
+        ConsoleDateTime
     };
 
     class SettingsMenuLayout : public IMenuLayout {

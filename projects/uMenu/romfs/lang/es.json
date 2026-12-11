@@ -56,7 +56,7 @@
     "set_ams_fw": "Versión de Atmosphère",
     "set_ams_emummc": "EmuMMC presente",
     "set_console_nickname": "Apodo de la consola",
-    "set_console_timezone": "Huso horario",
+    "set_console_timezone": "Zona horaria",
     "set_usb_screen_capture_enabled": "Captura de pantalla por USB activada",
     "set_wifi_none": "no (sin conexión WiFi)",
     "set_wifi_name": "Red WiFi conectada",
@@ -437,5 +437,16 @@
     "nx_gopt_close_first": "Primero cerrá el juego",
     "nx_gopt_archived": "Archivado. Tus partidas están a salvo.",
     "nx_gopt_deleted": "Eliminado. Tus partidas están a salvo.",
-    "nx_gopt_failed": "No se pudo:"
+    "nx_gopt_failed": "No se pudo:",
+    "nx_clock_datetime": "Fecha y hora",
+    "nx_clock_info": "Poné la hora de la consola desde Internet o a mano. No se conecta con Nintendo.",
+    "nx_clock_now": "Ahora:",
+    "nx_clock_sync": "Sincronizar por Internet",
+    "nx_clock_manual": "Poner a mano",
+    "nx_clock_synced": "Hora actualizada:",
+    "nx_clock_sync_failed": "No pude traer la hora de Internet. Revisá el Wi-Fi o ponela a mano.",
+    "nx_clock_manual_guide": "DD/MM/AAAA HH:MM",
+    "nx_clock_manual_bad": "Esa fecha no cierra. Usá DD/MM/AAAA HH:MM",
+    "nx_clock_tz_guide": "Ej.: America/Argentina/Buenos_Aires",
+    "nx_clock_tz_bad": "Esa zona horaria no existe"
 }

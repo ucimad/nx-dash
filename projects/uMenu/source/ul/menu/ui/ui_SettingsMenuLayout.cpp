@@ -3,6 +3,7 @@
 #include <ul/menu/ui/ui_MenuApplication.hpp>
 #include <ul/fs/fs_Stdio.hpp>
 #include <ul/net/net_Service.hpp>
+#include <ul/menu/nxdash_Clock.hpp>
 #include <ul/acc/acc_Accounts.hpp>
 #include <ul/util/util_Scope.hpp>
 #include <malloc.h>
@@ -207,6 +208,98 @@ namespace ul::menu::ui {
 
         void LoadSettings() {
             g_SettingMenuEntries.clear();
+
+            // NX Dash: date and time (the stock System Settings applet can't run under uLaunch)
+            g_SettingMenuEntries.push_back({
+                .menu = SettingMenu::System,
+                .setting = Setting::ConsoleDateTime,
+                .editable = true,
+                .static_description = GetLanguageString("nx_clock_datetime"),
+                .dyn_value_cb = []() {
+                    return nxdash::clock::FormatNow();
+                },
+                .select_cb = [](SettingSubmenu&) {
+                    const auto opt = g_MenuApplication->DisplayDialog(GetLanguageString("nx_clock_datetime"), GetLanguageString("nx_clock_info") + "\n" + GetLanguageString("nx_clock_now") + " " + nxdash::clock::FormatNow(), { GetLanguageString("nx_clock_sync"), GetLanguageString("nx_clock_manual"), GetLanguageString("cancel") }, true);
+                    if(opt == 0) {
+                        u64 unix_time = 0;
+                        std::string source;
+                        auto rc = nxdash::clock::FetchInternetTime(unix_time, source);
+                        if(R_SUCCEEDED(rc)) {
+                            rc = nxdash::clock::SetConsoleTime(unix_time);
+                        }
+                        if(R_SUCCEEDED(rc)) {
+                            g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_synced") + " " + nxdash::clock::FormatNow(), 3000);
+                            return SettingResult::Changed;
+                        }
+                        char code[32];
+                        snprintf(code, sizeof(code), " (0x%X)", rc);
+                        g_MenuApplication->DisplayDialog(GetLanguageString("nx_clock_datetime"), GetLanguageString("nx_clock_sync_failed") + code, { GetLanguageString("ok") }, true);
+                        return SettingResult::NoChange;
+                    }
+                    else if(opt == 1) {
+                        SwkbdConfig swkbd;
+                        if(R_SUCCEEDED(swkbdCreate(&swkbd, 0))) {
+                            swkbdConfigMakePresetDefault(&swkbd);
+                            swkbdConfigSetType(&swkbd, SwkbdType_All);
+                            swkbdConfigSetGuideText(&swkbd, GetLanguageString("nx_clock_manual_guide").c_str());
+                            const auto now_text = nxdash::clock::FormatNow();
+                            std::string initial;
+                            for(const auto c: now_text) {
+                                if(!((c == ' ') && !initial.empty() && (initial.back() == ' '))) {
+                                    initial += c;
+                                }
+                            }
+                            swkbdConfigSetInitialText(&swkbd, initial.c_str());
+                            swkbdConfigSetStringLenMax(&swkbd, 20);
+                            char input[64] = {};
+                            const auto rc = ShowSwkbd(&swkbd, input, sizeof(input));
+                            swkbdClose(&swkbd);
+                            if(R_SUCCEEDED(rc)) {
+                                int d = 0, m = 0, y = 0, hh = 0, mm = 0;
+                                u64 unix_time = 0;
+                                if((sscanf(input, "%d/%d/%d %d:%d", &d, &m, &y, &hh, &mm) == 5) && (d >= 1) && (d <= 31) && (m >= 1) && (m <= 12) && (y >= 2024) && (y <= 2099) && (hh >= 0) && (hh <= 23) && (mm >= 0) && (mm <= 59) && R_SUCCEEDED(nxdash::clock::LocalToPosix(y, m, d, hh, mm, unix_time)) && R_SUCCEEDED(nxdash::clock::SetConsoleTime(unix_time))) {
+                                    g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_synced") + " " + nxdash::clock::FormatNow(), 3000);
+                                    return SettingResult::Changed;
+                                }
+                                g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_manual_bad"), 3000);
+                            }
+                        }
+                    }
+                    return SettingResult::NoChange;
+                }
+            });
+
+            g_SettingMenuEntries.push_back({
+                .menu = SettingMenu::System,
+                .setting = Setting::ConsoleTimezone,
+                .editable = true,
+                .static_description = GetLanguageString("set_console_timezone"),
+                .dyn_value_cb = []() {
+                    return std::string(g_GlobalSettings.timezone.name);
+                },
+                .select_cb = [](SettingSubmenu&) {
+                    SwkbdConfig swkbd;
+                    if(R_SUCCEEDED(swkbdCreate(&swkbd, 0))) {
+                        swkbdConfigMakePresetDefault(&swkbd);
+                        swkbdConfigSetType(&swkbd, SwkbdType_All);
+                        swkbdConfigSetGuideText(&swkbd, GetLanguageString("nx_clock_tz_guide").c_str());
+                        swkbdConfigSetInitialText(&swkbd, g_GlobalSettings.timezone.name);
+                        swkbdConfigSetStringLenMax(&swkbd, 35);
+                        char input[64] = {};
+                        const auto rc = ShowSwkbd(&swkbd, input, sizeof(input));
+                        swkbdClose(&swkbd);
+                        if(R_SUCCEEDED(rc)) {
+                            if(R_SUCCEEDED(nxdash::clock::SetTimeZone(input))) {
+                                timeGetDeviceLocationName(&g_GlobalSettings.timezone);
+                                g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_synced") + " " + nxdash::clock::FormatNow(), 3000);
+                                return SettingResult::Changed;
+                            }
+                            g_MenuApplication->ShowNotification(GetLanguageString("nx_clock_tz_bad"), 3000);
+                        }
+                    }
+                    return SettingResult::NoChange;
+                }
+            });
 
             g_SettingMenuEntries.push_back({
                 .menu = SettingMenu::System,
@@ -476,13 +569,6 @@ namespace ul::menu::ui {
                 }
             });
 
-            g_SettingMenuEntries.push_back({
-                .menu = SettingMenu::System,
-                .setting = Setting::ConsoleTimezone,
-                .editable = false,
-                .static_description = GetLanguageString("set_console_timezone"),
-                .static_value = std::string(g_GlobalSettings.timezone.name)
-            });
 
             g_SettingMenuEntries.push_back({
                 .menu = SettingMenu::uLaunch,
