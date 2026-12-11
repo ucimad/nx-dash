@@ -26,6 +26,9 @@ namespace ul::menu::ui {
 
     namespace {
 
+        constexpr u32 SleepFlag_SleepsWhilePlayingMedia = BIT(0);
+        constexpr u32 SleepFlag_WakesAtPowerStateChange = BIT(1);
+
         // ---------- look ----------
 
         constexpr pu::ui::Color White = { 0xFF, 0xFF, 0xFF, 0xFF };
