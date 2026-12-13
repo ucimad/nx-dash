@@ -122,6 +122,10 @@ namespace ul::menu::ui {
 
     void StartupMenuLayout::ReloadMenu() {
         this->users_menu->ClearItems();
+        // The automatic login hides the list right before entering; coming back here (log off) must show it again
+        if(!nxdash::g_IntroActive) {
+            this->users_menu->SetVisible(true);
+        }
 
         std::vector<AccountUid> user_ids;
         UL_RC_ASSERT(acc::ListAccounts(user_ids));

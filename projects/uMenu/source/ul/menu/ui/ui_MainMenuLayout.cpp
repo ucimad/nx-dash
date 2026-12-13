@@ -152,6 +152,25 @@ namespace ul::menu::ui {
         this->entry_menu->MoveTo(new_path);
     }
 
+    void MainMenuLayout::LogOff() {
+        const auto option = g_MenuApplication->DisplayDialog(GetLanguageString("user_logoff"), GetLanguageString("user_logoff_opt"), { GetLanguageString("yes"), GetLanguageString("cancel") }, true);
+        if(option != 0) {
+            return;
+        }
+        if(g_GlobalSettings.IsSuspended()) {
+            const auto option_2 = g_MenuApplication->DisplayDialog(GetLanguageString("suspended_app"), GetLanguageString("user_logoff_app_suspended"), { GetLanguageString("yes"), GetLanguageString("cancel") }, true);
+            if(option_2 != 0) {
+                return;
+            }
+            this->DoTerminateApplication();
+        }
+        pu::audio::PlaySfx(this->logoff_sfx);
+        g_GlobalSettings.system_status.selected_user = {};
+        g_MenuApplication->LoadMenu(MenuType::Startup, true, [&]() {
+            this->MoveToRoot(false);
+        });
+    }
+
     void MainMenuLayout::menu_EntryInputPressed(const u64 keys_down) {
         if(keys_down & HidNpadButton_B) {
             if(this->entry_menu->IsAnySelected()) {
@@ -160,32 +179,7 @@ namespace ul::menu::ui {
                 this->StopSelection();
             }
             else if(this->entry_menu->IsInRoot()) {
-                const auto option = g_MenuApplication->DisplayDialog(GetLanguageString("user_logoff"), GetLanguageString("user_logoff_opt"), { GetLanguageString("yes"), GetLanguageString("cancel") }, true );
-                if(option == 0) {
-                    auto log_off = false;
-                    if(g_GlobalSettings.IsSuspended()) {
-                        const auto option_2 = g_MenuApplication->DisplayDialog(GetLanguageString("suspended_app"), GetLanguageString("user_logoff_app_suspended"), { GetLanguageString("yes"), GetLanguageString("cancel") }, true);
-                        if(option_2 == 0) {
-                            log_off = true;
-                        }
-                    }
-                    else {
-                        log_off = true;
-                    }
-
-                    if(log_off) {
-                        if(g_GlobalSettings.IsSuspended()) {
-                            this->DoTerminateApplication();
-                        }
-
-                        pu::audio::PlaySfx(this->logoff_sfx);
-
-                        g_GlobalSettings.system_status.selected_user = {};
-                        g_MenuApplication->LoadMenu(MenuType::Startup, true, [&]() {
-                            this->MoveToRoot(false);
-                        });
-                    }
-                }
+                // NX Dash: B at the top level does nothing (logging off is in Settings > Users & lock)
             }
             else {
                 const auto parent_path = fs::GetBaseDirectory(this->entry_menu->GetPath());
@@ -1179,9 +1173,6 @@ namespace ul::menu::ui {
                 this->input_bar->AddSetInput(InputBar::MetaDpadNpadButton | InputBar::MetaAnyStickNpadButton | HidNpadButton_L | HidNpadButton_R, GetLanguageString("input_navigate"));
             }
 
-            if(this->entry_menu->IsInRoot() && !this->entry_menu->IsAnySelected()) {
-                this->input_bar->AddSetInput(HidNpadButton_B, GetLanguageString("input_logoff"));
-            }
 
             if(g_GlobalSettings.IsSuspended() && !this->entry_menu->IsFocusedEntrySuspended()) {
                 this->input_bar->AddSetInput(InputBar::MetaHomeNpadButton, GetLanguageString("input_resume_suspended"));

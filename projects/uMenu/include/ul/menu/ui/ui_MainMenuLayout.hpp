@@ -126,6 +126,7 @@ namespace ul::menu::ui {
             void LaunchHomebrewApplication(const Entry &hb_entry);
 
         public:
+            void LogOff();
             MainMenuLayout();
             PU_SMART_CTOR(MainMenuLayout)
 

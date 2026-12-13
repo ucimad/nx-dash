@@ -571,5 +571,7 @@
     "nx_s_hint_toggle": "Toggle",
     "nx_s_hint_adjust": "Adjust",
     "nx_s_hint_back": "Back",
-    "nx_s_hint_section": "Section"
+    "nx_s_hint_section": "Section",
+    "nx_s_switch_user": "Log off / switch user",
+    "nx_s_switch_user_foot": "Goes back to the user picker. B on the main screen no longer logs you off."
 }

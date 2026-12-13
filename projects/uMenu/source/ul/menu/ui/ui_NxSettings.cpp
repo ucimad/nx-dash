@@ -1,6 +1,7 @@
 #include <ul/menu/ui/ui_NxSettings.hpp>
 #include <ul/menu/ui/ui_SettingsMenuLayout.hpp>
 #include <ul/menu/ui/ui_MenuApplication.hpp>
+#include <ul/menu/ui/ui_MainMenuLayout.hpp>
 #include <ul/menu/ui/ui_Common.hpp>
 #include <ul/menu/ui/ui_NxDashText.hpp>
 #include <ul/util/util_String.hpp>
@@ -747,7 +748,7 @@ namespace ul::menu::ui {
                 Value(L("battery_lot"), []() { return SettingsValue(Setting::BatteryLot); })
             }));
             out.push_back(G({
-                Value("NX Dash", []() { return std::string("36"); }),
+                Value("NX Dash", []() { return std::string("37"); }),
                 Value("uLaunch", []() { return SettingsValue(Setting::uLaunchVersion); }),
                 Value(L("audio_service"), []() { return SettingsValue(Setting::AudioService); })
             }));
@@ -972,6 +973,9 @@ namespace ul::menu::ui {
             out.push_back(G({
                 Nav(L("default_user"), [def]() { return def.empty() ? L("always_ask") : def; }, "pick:user")
             }, "", L("default_user_foot")));
+            out.push_back(G({
+                Act(L("switch_user"), []() { g_MenuApplication->GetMainMenuLayout()->LogOff(); })
+            }, "", L("switch_user_foot")));
             out.push_back(G({
                 Toggle(L("intro"), []() { return ul::nxdash::On("intro", true); }, [](bool v) { SetIni("intro", v ? "1" : "0"); }),
                 ToggleSetting(L("lock_screen"), []() { return GetConfigBool(cfg::ConfigEntryId::LockscreenEnabled); }, Setting::LockscreenEnabled)

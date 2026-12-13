@@ -571,5 +571,7 @@
     "nx_s_hint_toggle": "Cambiar",
     "nx_s_hint_adjust": "Ajustar",
     "nx_s_hint_back": "Volver",
-    "nx_s_hint_section": "Sección"
+    "nx_s_hint_section": "Sección",
+    "nx_s_switch_user": "Cerrar sesión / cambiar de usuario",
+    "nx_s_switch_user_foot": "Vuelve a la pantalla de usuarios. La B en la pantalla principal ya no cierra la sesión."
 }
