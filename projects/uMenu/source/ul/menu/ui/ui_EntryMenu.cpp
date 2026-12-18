@@ -3025,6 +3025,7 @@ namespace ul::menu::ui {
                         row.text = str(r, "text");
                         row.sub = str(r, "sub");
                         row.zone = str(r, "zone");
+                        row.pos = str(r, "pos");
                         row.mark = str(r, "mark");
                         if(r.is_object() && r.contains("hints") && r["hints"].is_array()) {
                             for(const auto &h : r["hints"]) {
@@ -3510,6 +3511,49 @@ namespace ul::menu::ui {
                 zone_w = std::min(260, TexW(rt.zone) + 30);
                 FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(f ? 34.0 : 16.0) }, ix + iw - zone_w, ry + 18, zone_w, 40, 20);
                 RenderTextFit(drawer, rt.zone, (double)(ix + iw - zone_w + 15), ry + 38 - TexH(rt.zone) / 2, (double)(zone_w - 30), ca(f ? 235.0 : 140.0), false);
+            }
+            // Mini map: a 3x3 grid of the area with the spot lit (first spot gold, others softer)
+            if(!row.pos.empty()) {
+                static const char *const Cells[9] = { "NW", "N", "NE", "W", "C", "E", "SW", "S", "SE" };
+                s32 lit[9] = {};
+                size_t start = 0;
+                s32 order = 1;
+                while(start <= row.pos.size()) {
+                    auto comma = row.pos.find(',', start);
+                    if(comma == std::string::npos) {
+                        comma = row.pos.size();
+                    }
+                    auto tok = row.pos.substr(start, comma - start);
+                    tok.erase(0, tok.find_first_not_of(' '));
+                    tok.erase(tok.find_last_not_of(' ') + 1);
+                    for(s32 c = 0; c < 9; c++) {
+                        if((tok == Cells[c]) && (lit[c] == 0)) {
+                            lit[c] = order;
+                        }
+                    }
+                    order++;
+                    start = comma + 1;
+                }
+                constexpr s32 Cell = 11;
+                constexpr s32 Gap = 3;
+                constexpr s32 Grid = Cell * 3 + Gap * 2;
+                const s32 gx = ix + iw - zone_w - (zone_w > 0 ? 12 : 0) - Grid;
+                const s32 gy = ry + 38 - Grid / 2;
+                FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(f ? 26.0 : 12.0) }, gx - 5, gy - 5, Grid + 10, Grid + 10, 8);
+                for(s32 c = 0; c < 9; c++) {
+                    const s32 cxx = gx + (c % 3) * (Cell + Gap);
+                    const s32 cyy = gy + (c / 3) * (Cell + Gap);
+                    if(lit[c] == 1) {
+                        FillRR(drawer, { 0xFF, 0xD6, 0x66, ca(f ? 255.0 : 170.0) }, cxx, cyy, Cell, Cell, 3);
+                    }
+                    else if(lit[c] > 1) {
+                        FillRR(drawer, { 0x8F, 0xD3, 0xFF, ca(f ? 230.0 : 150.0) }, cxx, cyy, Cell, Cell, 3);
+                    }
+                    else {
+                        FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(f ? 50.0 : 28.0) }, cxx, cyy, Cell, Cell, 3);
+                    }
+                }
+                zone_w += Grid + (zone_w > 0 ? 12 : 0) + 6;
             }
             RenderTextFit(drawer, rt.title, (double)cx, ry + 38 - TexH(rt.title) / 2, (double)(ix + iw - cx - zone_w - 20), ca(((row.mark == "done") && !f) ? 110.0 : ta), false);
             s32 yy = ry + 66;

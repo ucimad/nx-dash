@@ -555,6 +555,7 @@ namespace ul::menu::ui {
                 std::string text;
                 std::string sub;
                 std::string zone;
+                std::string pos;    // where in the area: NW N NE W C E SW S SE, comma separated
                 std::string mark;
                 std::vector<std::string> hints;
                 std::string id;
