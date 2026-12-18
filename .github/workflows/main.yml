@@ -36,7 +36,12 @@ jobs:
         cp -r libnx/nx/external/bsd/include libnx/nx
     
     - name: Compile
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
+        # arc asks the GitHub API for Atmosphère's result headers; unauthenticated calls get rate-limited on shared runners
+        sed -i 's|requests.get(gh_api_url)|requests.get(gh_api_url, headers=({"Authorization": "Bearer " + os.environ["GH_TOKEN"]} if os.environ.get("GH_TOKEN") else {}))|' arc/arc_db_gen.py
+        grep -n "requests.get(gh_api_url" arc/arc_db_gen.py
         make -j$(nproc) LIBNX=$PWD/libnx/nx/ usystem uloader umenu umanager
         zip -r SdOut.zip SdOut
         
