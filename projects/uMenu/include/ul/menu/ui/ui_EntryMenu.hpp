@@ -511,7 +511,17 @@ namespace ul::menu::ui {
             pu::sdl2::Texture sheet_icon_label = nullptr;
             std::string sheet_icon_label_str;
             std::string sheet_hint_str;
-            pu::sdl2::Texture sheet_icons[12] = {};
+            pu::sdl2::Texture sheet_icons[13] = {};
+            // PICO PARK 2: the guide button becomes a message that opens a green terminal
+            bool kai_open = false;
+            double kai_t = 0.0;
+            std::vector<pu::sdl2::Texture> kai_texs;
+            pu::sdl2::Texture kai_head = nullptr;
+            pu::sdl2::Texture kai_head2 = nullptr;
+            bool KaiGame();
+            void KaiOpen();
+            void KaiClose();
+            void RenderKai(pu::ui::render::Renderer::Ref &drawer);
             bool sheet_icons_loaded = false;
             std::vector<u64> sheet_other_ids;
             std::vector<pu::sdl2::TextureHandle::Ref> sheet_other_icons;
@@ -608,13 +618,13 @@ namespace ul::menu::ui {
             // Icon ids: 0 homebrew menu, 1 home (library), 2 guide, 3 bluetooth, 4 close game.
             // On screen: home first, then homebrew, guide (when the game has one), bluetooth, close.
             inline s32 SheetIconCount() {
-                return this->guide_avail ? 5 : 4;
+                return (this->guide_avail || this->KaiGame()) ? 5 : 4;
             }
             inline s32 SheetIconId(const s32 slot) {
                 static constexpr s32 Order[5] = { 1, 0, 2, 3, 4 };
                 s32 k = 0;
                 for(const auto id : Order) {
-                    if((id == 2) && !this->guide_avail) {
+                    if((id == 2) && !this->guide_avail && !this->KaiGame()) {
                         continue;
                     }
                     if(k == slot) {
@@ -776,7 +786,7 @@ namespace ul::menu::ui {
                 return this->gopt_open;
             }
             inline bool IsModalOpen() {
-                return this->sheet_open || this->lock_open || this->flip_open || this->duel_open || this->br_open || this->gopt_open || (this->launch_t >= 0.0);
+                return this->kai_open || this->sheet_open || this->lock_open || this->flip_open || this->duel_open || this->br_open || this->gopt_open || (this->launch_t >= 0.0);
             }
 
             inline bool IsLockOpen() {

@@ -1382,6 +1382,12 @@ namespace ul::menu::ui {
             this->LockInput(keys_down, touch_pos);
             return;
         }
+        if(this->kai_open) {
+            if((this->kai_t > 0.4) && ((keys_down & (HidNpadButton_A | HidNpadButton_B | HidNpadButton_Plus)) || !touch_pos.IsEmpty())) {
+                this->KaiClose();
+            }
+            return;
+        }
         if(this->sheet_open) {
             this->SheetInput(keys_down, touch_pos);
             return;
@@ -3668,8 +3674,8 @@ namespace ul::menu::ui {
         this->sheet_other_label = Text(pu::ui::DefaultFontSize::Small, nxt::T("other"));
         if(!this->sheet_icons_loaded) {
             this->sheet_icons_loaded = true;
-            static const char *const Names[12] = { "Play", "Album", "Library", "Headphones", "Power", "Bluetooth", "Homebrew", "Home", "Book", "CloseGame", "Sun", "Volume" };
-            for(u32 i = 0; i < 12; i++) {
+            static const char *const Names[13] = { "Play", "Album", "Library", "Headphones", "Power", "Bluetooth", "Homebrew", "Home", "Book", "CloseGame", "Sun", "Volume", "Message" };
+            for(u32 i = 0; i < 13; i++) {
                 this->sheet_icons[i] = TryFindLoadImage(std::string("ui/Main/NxDash/") + Names[i]);
             }
         }
@@ -3806,7 +3812,12 @@ namespace ul::menu::ui {
                     break;
                 }
                 case 2: {
-                    this->GuideOpen();
+                    if(this->KaiGame()) {
+                        this->KaiOpen();
+                    }
+                    else {
+                        this->GuideOpen();
+                    }
                     break;
                 }
                 case 3: {
@@ -4186,7 +4197,7 @@ namespace ul::menu::ui {
                     FillRR(drawer, { 0xFF, 0xFF, 0xFF, ca(16.0) }, cx - isz / 2, icon_cy - isz / 2, isz, isz, isz / 2);
                 }
                 static const s32 IconMap[5] = { 6, 7, 8, 5, 9 };
-                auto icon = this->sheet_icons[IconMap[id]];
+                auto icon = ((id == 2) && this->KaiGame()) ? this->sheet_icons[12] : this->sheet_icons[IconMap[id]];
                 const auto danger = (id == 4) && f;
                 if(icon != nullptr) {
                     const auto isize = f ? 52 : 46;
@@ -4211,7 +4222,7 @@ namespace ul::menu::ui {
                     switch(id) {
                         case 0: label = nxt::T("homebrew"); break;
                         case 1: label = nxt::T("home"); break;
-                        case 2: label = nxt::T("guide"); break;
+                        case 2: label = this->KaiGame() ? std::string("Message") : nxt::T("guide"); break;
                         case 3: label = this->sheet_bt_connected ? this->sheet_bt_name : nxt::T("bt"); break;
                         default: label = nxt::T("close"); break;
                     }
@@ -4305,7 +4316,7 @@ namespace ul::menu::ui {
                     switch(this->SheetIconId(this->sheet_icon_sel)) {
                         case 0: hint = nxt::T("h_homebrew"); break;
                         case 1: hint = nxt::T("h_home"); break;
-                        case 2: hint = nxt::T("h_guide_open"); break;
+                        case 2: hint = this->KaiGame() ? std::string("Read the message") : nxt::T("h_guide_open"); break;
                         case 3: hint = this->sheet_bt_connected ? nxt::Sub(nxt::T("h_bt_open_on"), "name", this->sheet_bt_name) : nxt::T("h_bt_open"); break;
                         default: hint = nxt::T("h_close"); break;
                     }
@@ -4846,6 +4857,100 @@ namespace ul::menu::ui {
         this->RenderBracket(drawer);
         this->RenderGameOptions(drawer);
         this->RenderLock(drawer);
+        this->RenderKai(drawer);
+    }
+
+    // ---- PICO PARK 2: "Es culpa de Kai" on a green phosphor terminal ----
+
+    bool EntryMenu::KaiGame() {
+        return g_GlobalSettings.system_status.suspended_app_id == 0x010035101E1CC000ul;
+    }
+
+    void EntryMenu::KaiOpen() {
+        this->KaiClose();
+        const pu::ui::Color green = { 0x5C, 0xFF, 0x8A, 0xFF };
+        const std::string msg = "> ES CULPA DE KAI";
+        for(size_t i = 1; i <= msg.size(); i++) {
+            this->kai_texs.push_back(pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Large), msg.substr(0, i), green));
+        }
+        this->kai_head = pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Small), "NX-DASH TERMINAL  //  PICO PARK 2  //  DIAGNOSTIC", { 0x5C, 0xFF, 0x8A, 0xB0 });
+        this->kai_head2 = pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Medium), "> analizando quién tiene la culpa...", { 0x5C, 0xFF, 0x8A, 0xD0 });
+        this->kai_t = 0.0;
+        this->kai_open = true;
+        this->NxSfx(1);
+    }
+
+    void EntryMenu::KaiClose() {
+        for(auto &t : this->kai_texs) {
+            pu::ui::render::DeleteTexture(t);
+        }
+        this->kai_texs.clear();
+        Free(this->kai_head);
+        Free(this->kai_head2);
+        if(this->kai_open) {
+            this->NxSfx(4);
+        }
+        this->kai_open = false;
+    }
+
+    void EntryMenu::RenderKai(pu::ui::render::Renderer::Ref &drawer) {
+        if(!this->kai_open) {
+            return;
+        }
+        this->kai_t += 1.0 / 60.0;
+        const s32 sw = pu::ui::render::ScreenWidth;
+        const s32 sh = pu::ui::render::ScreenHeight;
+        const auto in = std::min(1.0, this->kai_t / 0.25);
+
+        // Phosphor screen: deep green, brighter in the middle, scanlines
+        drawer->RenderRectangleFill({ 0x03, 0x22, 0x0E, (u8)(255.0 * in) }, 0, 0, sw, sh);
+        for(s32 r = 0; r < 6; r++) {
+            const s32 inset = r * 90;
+            drawer->RenderRectangleFill({ 0x0B, 0x4A, 0x1F, (u8)(22.0 * in) }, inset, inset / 2, sw - inset * 2, sh - inset);
+        }
+        for(s32 y = 0; y < sh; y += 4) {
+            drawer->RenderRectangleFill({ 0x00, 0x00, 0x00, (u8)(60.0 * in) }, 0, y, sw, 2);
+        }
+        if(in < 1.0) {
+            return;
+        }
+
+        const s32 x = 140;
+        if(this->kai_head != nullptr) {
+            drawer->RenderTexture(this->kai_head, x, 120, pu::ui::render::TextureRenderOptions({}, {}, {}, {}, {}, {}));
+        }
+        drawer->RenderRectangleFill({ 0x5C, 0xFF, 0x8A, 0x60 }, x, 170, sw - x * 2, 2);
+        const auto t = this->kai_t - 0.25;
+        if((t > 0.2) && (this->kai_head2 != nullptr)) {
+            drawer->RenderTexture(this->kai_head2, x, 260, pu::ui::render::TextureRenderOptions({}, {}, {}, {}, {}, {}));
+        }
+        // The verdict types itself out, then the cursor blinks
+        if(t > 1.2 && !this->kai_texs.empty()) {
+            const auto n = std::min<s32>((s32)this->kai_texs.size(), 1 + (s32)((t - 1.2) / 0.07));
+            auto tex = this->kai_texs.at(n - 1);
+            if(tex != nullptr) {
+                const s32 w = pu::ui::render::GetTextureWidth(tex) * 2;
+                const s32 h = pu::ui::render::GetTextureHeight(tex) * 2;
+                const s32 ty = sh / 2 - h / 2 + 20;
+                // Soft glow behind the letters
+                SDL_SetTextureColorMod(tex, 0x2E, 0xC8, 0x5A);
+                drawer->RenderTexture(tex, x - 3, ty - 3, pu::ui::render::TextureRenderOptions(70, w + 6, h + 6, {}, {}, {}));
+                SDL_SetTextureColorMod(tex, 0xFF, 0xFF, 0xFF);
+                drawer->RenderTexture(tex, x, ty, pu::ui::render::TextureRenderOptions({}, w, h, {}, {}, {}));
+                const auto done = n >= (s32)this->kai_texs.size();
+                const auto blink = !done || (std::fmod(t, 1.0) < 0.55);
+                if(blink) {
+                    drawer->RenderRectangleFill({ 0x5C, 0xFF, 0x8A, 0xFF }, x + w + 14, ty + 10, 36, h - 20);
+                }
+            }
+        }
+        if(t > 3.0) {
+            auto hint = pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Small), "[A] cerrar", { 0x5C, 0xFF, 0x8A, 0x90 });
+            if(hint != nullptr) {
+                drawer->RenderTexture(hint, x, sh - 130, pu::ui::render::TextureRenderOptions({}, {}, {}, {}, {}, {}));
+                pu::ui::render::DeleteTexture(hint);
+            }
+        }
     }
 
     // ---- Lock screen ----
