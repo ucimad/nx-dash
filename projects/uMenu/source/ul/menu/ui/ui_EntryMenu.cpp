@@ -4961,6 +4961,8 @@ namespace ul::menu::ui {
         this->kai_mode = 0;
         this->kai_cursor = 0;
         this->kai_t = 0.0;
+        // One phrase per opening: it stays fixed while the names spin
+        this->kai_phrase_start = (s32)(randomGet64() % this->kai_phrases.size());
         this->kai_open = true;
         this->NxSfx(1);
     }
@@ -5028,11 +5030,6 @@ namespace ul::menu::ui {
         const auto winner = (s32)(randomGet64() % this->kai_pool.size());
         const auto pool_n = (s32)this->kai_pool.size();
         this->kai_start = ((winner - n) % pool_n + pool_n) % pool_n;
-        const auto phrase_n = (s32)this->kai_phrases.size();
-        const auto phrase = (s32)(randomGet64() % phrase_n);
-        // The phrase changes every 3 steps and lands too
-        const auto phrase_steps = n / 3;
-        this->kai_phrase_start = ((phrase - phrase_steps) % phrase_n + phrase_n) % phrase_n;
         this->kai_spin_t = 0.0;
         this->kai_mode = 1;
         this->KaiSave();
@@ -5206,7 +5203,7 @@ namespace ul::menu::ui {
             return;
         }
 
-        // Roulette: the phrase and the name keep changing until they land
+        // Roulette: the phrase stays, the name keeps changing until it lands
         this->kai_spin_t += 1.0 / 60.0;
         s32 step = 0;
         while((step < (s32)this->kai_steps.size()) && (this->kai_spin_t >= this->kai_steps.at(step))) {
@@ -5214,14 +5211,12 @@ namespace ul::menu::ui {
         }
         const auto landed = step >= (s32)this->kai_steps.size();
         const auto pool_n = (s32)this->kai_pool.size();
-        const auto phrase_n = (s32)this->kai_phrases.size();
         if(pool_n == 0) {
             this->kai_mode = 0;
             return;
         }
         const auto name = this->kai_names.at(this->kai_pool.at((this->kai_start + step) % pool_n));
-        const auto phrase_step = landed ? ((s32)this->kai_steps.size() / 3) : (step / 3);
-        const auto phrase = this->kai_phrases.at((this->kai_phrase_start + phrase_step) % phrase_n);
+        const auto phrase = this->kai_phrases.at(this->kai_phrase_start % (s32)this->kai_phrases.size());
 
         auto ptex = this->KaiText(pu::ui::DefaultFontSize::Large, "> " + KaiUpper(phrase));
         draw(ptex, x, sh / 2 - 190, 0xFF, 1.2);
