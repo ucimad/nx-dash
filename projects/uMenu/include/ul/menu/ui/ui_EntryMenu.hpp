@@ -512,15 +512,30 @@ namespace ul::menu::ui {
             std::string sheet_icon_label_str;
             std::string sheet_hint_str;
             pu::sdl2::Texture sheet_icons[13] = {};
-            // PICO PARK 2: the guide button becomes a message that opens a green terminal
+            // PICO PARK 2: the guide button becomes a message that opens a green terminal:
+            // pick 2 or more names and a roulette decides whose fault it was
             bool kai_open = false;
             double kai_t = 0.0;
-            std::vector<pu::sdl2::Texture> kai_texs;
-            pu::sdl2::Texture kai_head = nullptr;
-            pu::sdl2::Texture kai_head2 = nullptr;
+            s32 kai_mode = 0;          // 0 picking names, 1 spinning / verdict
+            s32 kai_cursor = 0;
+            std::vector<std::string> kai_names;
+            std::vector<bool> kai_picked;
+            std::vector<std::string> kai_phrases;
+            std::vector<s32> kai_pool;     // indices of the picked names
+            std::vector<double> kai_steps; // when each roulette step happens
+            double kai_spin_t = 0.0;
+            s32 kai_start = 0;
+            s32 kai_phrase_start = 0;
+            std::map<std::string, pu::sdl2::Texture> kai_tex;
             bool KaiGame();
             void KaiOpen();
             void KaiClose();
+            void KaiLoad();
+            void KaiSave();
+            void KaiSpin();
+            void KaiAddName();
+            void KaiInput(const u64 keys_down, const pu::ui::TouchPoint touch_pos);
+            pu::sdl2::Texture KaiText(const pu::ui::DefaultFontSize size, const std::string &text);
             void RenderKai(pu::ui::render::Renderer::Ref &drawer);
             bool sheet_icons_loaded = false;
             std::vector<u64> sheet_other_ids;

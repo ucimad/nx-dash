@@ -1383,9 +1383,7 @@ namespace ul::menu::ui {
             return;
         }
         if(this->kai_open) {
-            if((this->kai_t > 0.4) && ((keys_down & (HidNpadButton_A | HidNpadButton_B | HidNpadButton_Plus)) || !touch_pos.IsEmpty())) {
-                this->KaiClose();
-            }
+            this->KaiInput(keys_down, touch_pos);
             return;
         }
         if(this->sheet_open) {
@@ -4866,31 +4864,265 @@ namespace ul::menu::ui {
         return g_GlobalSettings.system_status.suspended_app_id == 0x010035101E1CC000ul;
     }
 
+    namespace {
+
+        constexpr const char *KaiPath = "sdmc:/ulaunch/nxdash_blame.json";
+        const pu::ui::Color KaiGreen = { 0x5C, 0xFF, 0x8A, 0xFF };
+
+        std::string KaiUpper(const std::string &in) {
+            std::string out;
+            for(size_t i = 0; i < in.size(); i++) {
+                const auto c = (unsigned char)in[i];
+                // Spanish accents in UTF-8 (á é í ó ú ñ ü -> upper case)
+                if((c == 0xC3) && (i + 1 < in.size())) {
+                    auto d = (unsigned char)in[i + 1];
+                    if((d >= 0xA0) && (d <= 0xBE)) {
+                        d -= 0x20;
+                    }
+                    out += (char)c;
+                    out += (char)d;
+                    i++;
+                    continue;
+                }
+                out += (char)toupper(c);
+            }
+            return out;
+        }
+
+    }
+
+    pu::sdl2::Texture EntryMenu::KaiText(const pu::ui::DefaultFontSize size, const std::string &text) {
+        const auto key = std::to_string((u32)size) + "|" + text;
+        auto it = this->kai_tex.find(key);
+        if(it != this->kai_tex.end()) {
+            return it->second;
+        }
+        if(this->kai_tex.size() > 200) {
+            for(auto &[k, t] : this->kai_tex) {
+                pu::ui::render::DeleteTexture(t);
+            }
+            this->kai_tex.clear();
+        }
+        auto tex = pu::ui::render::RenderText(pu::ui::GetDefaultFont(size), text, { 0xFF, 0xFF, 0xFF, 0xFF });
+        this->kai_tex[key] = tex;
+        return tex;
+    }
+
+    void EntryMenu::KaiLoad() {
+        this->kai_names.clear();
+        this->kai_picked.clear();
+        this->kai_phrases.clear();
+        util::JSON json;
+        if(R_SUCCEEDED(util::LoadJSONFromFile(json, KaiPath)) && json.is_object()) {
+            if(json.count("names") && json["names"].is_array()) {
+                for(const auto &n : json["names"]) {
+                    if(n.is_string() && !n.get<std::string>().empty()) {
+                        this->kai_names.push_back(n.get<std::string>());
+                    }
+                }
+            }
+            if(json.count("picked") && json["picked"].is_array()) {
+                for(const auto &n : json["picked"]) {
+                    this->kai_picked.push_back(n.is_boolean() && n.get<bool>());
+                }
+            }
+            if(json.count("phrases") && json["phrases"].is_array()) {
+                for(const auto &n : json["phrases"]) {
+                    if(n.is_string() && !n.get<std::string>().empty()) {
+                        this->kai_phrases.push_back(n.get<std::string>());
+                    }
+                }
+            }
+        }
+        if(this->kai_names.empty()) {
+            this->kai_names = { "Kai", "Uci" };
+        }
+        this->kai_picked.resize(this->kai_names.size(), false);
+        if(this->kai_phrases.empty()) {
+            this->kai_phrases = {
+                "Es culpa de", "La culpa la tiene", "El que la pifió fue", "Todo es culpa de",
+                "Perdimos por culpa de", "El responsable es", "Nadie duda que fue", "Claramente fue"
+            };
+        }
+    }
+
+    void EntryMenu::KaiSave() {
+        util::JSON json = util::JSON::object();
+        json["names"] = this->kai_names;
+        std::vector<bool> picked(this->kai_picked.begin(), this->kai_picked.end());
+        json["picked"] = picked;
+        json["phrases"] = this->kai_phrases;
+        util::SaveJSON(KaiPath, json);
+    }
+
     void EntryMenu::KaiOpen() {
         this->KaiClose();
-        const pu::ui::Color green = { 0x5C, 0xFF, 0x8A, 0xFF };
-        const std::string msg = "> ES CULPA DE KAI";
-        for(size_t i = 1; i <= msg.size(); i++) {
-            this->kai_texs.push_back(pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Large), msg.substr(0, i), green));
-        }
-        this->kai_head = pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Small), "NX-DASH TERMINAL  //  PICO PARK 2  //  DIAGNOSTIC", { 0x5C, 0xFF, 0x8A, 0xB0 });
-        this->kai_head2 = pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Medium), "> analizando quién tiene la culpa...", { 0x5C, 0xFF, 0x8A, 0xD0 });
+        this->KaiLoad();
+        this->kai_mode = 0;
+        this->kai_cursor = 0;
         this->kai_t = 0.0;
         this->kai_open = true;
         this->NxSfx(1);
     }
 
     void EntryMenu::KaiClose() {
-        for(auto &t : this->kai_texs) {
+        for(auto &[k, t] : this->kai_tex) {
             pu::ui::render::DeleteTexture(t);
         }
-        this->kai_texs.clear();
-        Free(this->kai_head);
-        Free(this->kai_head2);
+        this->kai_tex.clear();
         if(this->kai_open) {
             this->NxSfx(4);
+            this->KaiSave();
         }
         this->kai_open = false;
+    }
+
+    void EntryMenu::KaiAddName() {
+        SwkbdConfig swkbd;
+        if(R_FAILED(swkbdCreate(&swkbd, 0))) {
+            return;
+        }
+        swkbdConfigMakePresetDefault(&swkbd);
+        swkbdConfigSetGuideText(&swkbd, "Name");
+        swkbdConfigSetStringLenMax(&swkbd, 16);
+        char input[64] = {};
+        const auto rc = ShowSwkbd(&swkbd, input, sizeof(input));
+        swkbdClose(&swkbd);
+        std::string name(input);
+        while(!name.empty() && (name.back() == ' ')) {
+            name.pop_back();
+        }
+        while(!name.empty() && (name.front() == ' ')) {
+            name.erase(name.begin());
+        }
+        if(R_SUCCEEDED(rc) && !name.empty()) {
+            this->kai_names.push_back(name);
+            this->kai_picked.push_back(true);
+            this->kai_cursor = (s32)this->kai_names.size() - 1;
+            this->KaiSave();
+        }
+    }
+
+    void EntryMenu::KaiSpin() {
+        this->kai_pool.clear();
+        for(u32 i = 0; i < this->kai_names.size(); i++) {
+            if(this->kai_picked.at(i)) {
+                this->kai_pool.push_back((s32)i);
+            }
+        }
+        if(this->kai_pool.size() < 2) {
+            return;
+        }
+        // Steps get slower and slower; the last one lands on the chosen name
+        this->kai_steps.clear();
+        double t = 0.0;
+        double gap = 0.045;
+        const auto n = 34 + (s32)(randomGet64() % 8);
+        for(s32 i = 0; i < n; i++) {
+            t += gap;
+            this->kai_steps.push_back(t);
+            if(i > n - 16) {
+                gap *= 1.17;
+            }
+        }
+        const auto winner = (s32)(randomGet64() % this->kai_pool.size());
+        const auto pool_n = (s32)this->kai_pool.size();
+        this->kai_start = ((winner - n) % pool_n + pool_n) % pool_n;
+        const auto phrase_n = (s32)this->kai_phrases.size();
+        const auto phrase = (s32)(randomGet64() % phrase_n);
+        // The phrase changes every 3 steps and lands too
+        const auto phrase_steps = n / 3;
+        this->kai_phrase_start = ((phrase - phrase_steps) % phrase_n + phrase_n) % phrase_n;
+        this->kai_spin_t = 0.0;
+        this->kai_mode = 1;
+        this->KaiSave();
+    }
+
+    void EntryMenu::KaiInput(const u64 keys_down, const pu::ui::TouchPoint touch_pos) {
+        if(this->kai_t < 0.3) {
+            return;
+        }
+        if(this->kai_mode == 1) {
+            const auto landed = !this->kai_steps.empty() && (this->kai_spin_t > this->kai_steps.back());
+            if(!landed) {
+                return;
+            }
+            if(keys_down & (HidNpadButton_A | HidNpadButton_Plus)) {
+                this->KaiSpin();
+                this->NxSfx(1);
+            }
+            else if(keys_down & (HidNpadButton_B | HidNpadButton_Y)) {
+                this->kai_mode = 0;
+                this->NxSfx(4);
+            }
+            else if(!touch_pos.IsEmpty()) {
+                this->kai_mode = 0;
+            }
+            return;
+        }
+
+        // Rows: names, then "add", then "spin"
+        const s32 rows = (s32)this->kai_names.size() + 2;
+        const s32 add_row = (s32)this->kai_names.size();
+        const s32 spin_row = add_row + 1;
+        if(keys_down & (HidNpadButton_Up | HidNpadButton_StickLUp)) {
+            this->kai_cursor = (this->kai_cursor + rows - 1) % rows;
+            this->NxSfx(0);
+        }
+        else if(keys_down & (HidNpadButton_Down | HidNpadButton_StickLDown)) {
+            this->kai_cursor = (this->kai_cursor + 1) % rows;
+            this->NxSfx(0);
+        }
+        else if(keys_down & HidNpadButton_A) {
+            if(this->kai_cursor < add_row) {
+                this->kai_picked.at(this->kai_cursor) = !this->kai_picked.at(this->kai_cursor);
+                this->NxSfx(0);
+            }
+            else if(this->kai_cursor == add_row) {
+                this->KaiAddName();
+            }
+            else if(this->kai_cursor == spin_row) {
+                this->KaiSpin();
+            }
+        }
+        else if(keys_down & HidNpadButton_X) {
+            this->KaiAddName();
+        }
+        else if(keys_down & HidNpadButton_Y) {
+            if((this->kai_cursor < add_row) && (this->kai_names.size() > 1)) {
+                this->kai_names.erase(this->kai_names.begin() + this->kai_cursor);
+                this->kai_picked.erase(this->kai_picked.begin() + this->kai_cursor);
+                this->kai_cursor = std::min(this->kai_cursor, (s32)this->kai_names.size() - 1);
+                this->KaiSave();
+                this->NxSfx(4);
+            }
+        }
+        else if(keys_down & HidNpadButton_Plus) {
+            this->KaiSpin();
+        }
+        else if(keys_down & HidNpadButton_B) {
+            this->KaiClose();
+        }
+        else if(!touch_pos.IsEmpty()) {
+            // Tap a row
+            const s32 sh = pu::ui::render::ScreenHeight;
+            (void)sh;
+            const s32 top = 330;
+            const s32 rh = 62;
+            const s32 row = (touch_pos.y - top) / rh;
+            if((touch_pos.y >= top) && (row >= 0) && (row < rows)) {
+                this->kai_cursor = row;
+                if(row < add_row) {
+                    this->kai_picked.at(row) = !this->kai_picked.at(row);
+                }
+                else if(row == add_row) {
+                    this->KaiAddName();
+                }
+                else {
+                    this->KaiSpin();
+                }
+            }
+        }
     }
 
     void EntryMenu::RenderKai(pu::ui::render::Renderer::Ref &drawer) {
@@ -4915,41 +5147,106 @@ namespace ul::menu::ui {
             return;
         }
 
+        auto draw = [&](pu::sdl2::Texture tex, const s32 x, const s32 y, const u8 a, const double scale) {
+            if(tex == nullptr) {
+                return;
+            }
+            const s32 w = (s32)(pu::ui::render::GetTextureWidth(tex) * scale);
+            const s32 h = (s32)(pu::ui::render::GetTextureHeight(tex) * scale);
+            SDL_SetTextureColorMod(tex, KaiGreen.r, KaiGreen.g, KaiGreen.b);
+            drawer->RenderTexture(tex, x, y, pu::ui::render::TextureRenderOptions(a, w, h, {}, {}, {}));
+            SDL_SetTextureColorMod(tex, 0xFF, 0xFF, 0xFF);
+        };
+        auto tw = [](pu::sdl2::Texture tex) { return (tex != nullptr) ? pu::ui::render::GetTextureWidth(tex) : 0; };
+        auto th = [](pu::sdl2::Texture tex) { return (tex != nullptr) ? pu::ui::render::GetTextureHeight(tex) : 0; };
+
         const s32 x = 140;
-        if(this->kai_head != nullptr) {
-            drawer->RenderTexture(this->kai_head, x, 120, pu::ui::render::TextureRenderOptions({}, {}, {}, {}, {}, {}));
-        }
+        draw(this->KaiText(pu::ui::DefaultFontSize::Small, "NX-DASH TERMINAL  //  PICO PARK 2  //  ¿DE QUIÉN ES LA CULPA?"), x, 120, 0xB0, 1.0);
         drawer->RenderRectangleFill({ 0x5C, 0xFF, 0x8A, 0x60 }, x, 170, sw - x * 2, 2);
-        const auto t = this->kai_t - 0.25;
-        if((t > 0.2) && (this->kai_head2 != nullptr)) {
-            drawer->RenderTexture(this->kai_head2, x, 260, pu::ui::render::TextureRenderOptions({}, {}, {}, {}, {}, {}));
-        }
-        // The verdict types itself out, then the cursor blinks
-        if(t > 1.2 && !this->kai_texs.empty()) {
-            const auto n = std::min<s32>((s32)this->kai_texs.size(), 1 + (s32)((t - 1.2) / 0.07));
-            auto tex = this->kai_texs.at(n - 1);
-            if(tex != nullptr) {
-                const s32 w = pu::ui::render::GetTextureWidth(tex) * 2;
-                const s32 h = pu::ui::render::GetTextureHeight(tex) * 2;
-                const s32 ty = sh / 2 - h / 2 + 20;
-                // Soft glow behind the letters
-                SDL_SetTextureColorMod(tex, 0x2E, 0xC8, 0x5A);
-                drawer->RenderTexture(tex, x - 3, ty - 3, pu::ui::render::TextureRenderOptions(70, w + 6, h + 6, {}, {}, {}));
-                SDL_SetTextureColorMod(tex, 0xFF, 0xFF, 0xFF);
-                drawer->RenderTexture(tex, x, ty, pu::ui::render::TextureRenderOptions({}, w, h, {}, {}, {}));
-                const auto done = n >= (s32)this->kai_texs.size();
-                const auto blink = !done || (std::fmod(t, 1.0) < 0.55);
-                if(blink) {
-                    drawer->RenderRectangleFill({ 0x5C, 0xFF, 0x8A, 0xFF }, x + w + 14, ty + 10, 36, h - 20);
+        const auto blink = std::fmod(this->kai_t, 1.0) < 0.55;
+
+        if(this->kai_mode == 0) {
+            u32 picked = 0;
+            for(const auto p : this->kai_picked) {
+                picked += p ? 1 : 0;
+            }
+            draw(this->KaiText(pu::ui::DefaultFontSize::Medium, "> elegí 2 o más nombres:"), x, 240, 0xD0, 1.0);
+            const s32 top = 330;
+            const s32 rh = 62;
+            const s32 rows = (s32)this->kai_names.size() + 2;
+            for(s32 i = 0; i < rows; i++) {
+                const s32 y = top + i * rh;
+                if(y > sh - 190) {
+                    break;
+                }
+                const auto f = i == this->kai_cursor;
+                std::string line;
+                if(i < (s32)this->kai_names.size()) {
+                    line = std::string(this->kai_picked.at(i) ? "[x] " : "[ ] ") + KaiUpper(this->kai_names.at(i));
+                }
+                else if(i == (s32)this->kai_names.size()) {
+                    line = "[+] agregar nombre";
+                }
+                else {
+                    line = (picked >= 2) ? ("[>] GIRAR LA RULETA (" + std::to_string(picked) + ")") : "[>] marcá al menos 2";
+                }
+                auto tex = this->KaiText(pu::ui::DefaultFontSize::MediumLarge, line);
+                if(f) {
+                    // Inverse video for the focused row, like an old terminal menu
+                    drawer->RenderRectangleFill(KaiGreen, x - 16, y - 6, tw(tex) + 32, th(tex) + 12);
+                    SDL_SetTextureColorMod(tex, 0x03, 0x22, 0x0E);
+                    drawer->RenderTexture(tex, x, y, pu::ui::render::TextureRenderOptions({}, {}, {}, {}, {}, {}));
+                    SDL_SetTextureColorMod(tex, 0xFF, 0xFF, 0xFF);
+                }
+                else {
+                    draw(tex, x, y, ((i < (s32)this->kai_names.size()) && !this->kai_picked.at(i)) ? 0x90 : 0xFF, 1.0);
                 }
             }
+            draw(this->KaiText(pu::ui::DefaultFontSize::Small, "[A] marcar   [X] agregar   [Y] borrar   [+] girar   [B] salir"), x, sh - 130, 0x90, 1.0);
+            return;
         }
-        if(t > 3.0) {
-            auto hint = pu::ui::render::RenderText(pu::ui::GetDefaultFont(pu::ui::DefaultFontSize::Small), "[A] cerrar", { 0x5C, 0xFF, 0x8A, 0x90 });
-            if(hint != nullptr) {
-                drawer->RenderTexture(hint, x, sh - 130, pu::ui::render::TextureRenderOptions({}, {}, {}, {}, {}, {}));
-                pu::ui::render::DeleteTexture(hint);
+
+        // Roulette: the phrase and the name keep changing until they land
+        this->kai_spin_t += 1.0 / 60.0;
+        s32 step = 0;
+        while((step < (s32)this->kai_steps.size()) && (this->kai_spin_t >= this->kai_steps.at(step))) {
+            step++;
+        }
+        const auto landed = step >= (s32)this->kai_steps.size();
+        const auto pool_n = (s32)this->kai_pool.size();
+        const auto phrase_n = (s32)this->kai_phrases.size();
+        if(pool_n == 0) {
+            this->kai_mode = 0;
+            return;
+        }
+        const auto name = this->kai_names.at(this->kai_pool.at((this->kai_start + step) % pool_n));
+        const auto phrase_step = landed ? ((s32)this->kai_steps.size() / 3) : (step / 3);
+        const auto phrase = this->kai_phrases.at((this->kai_phrase_start + phrase_step) % phrase_n);
+
+        auto ptex = this->KaiText(pu::ui::DefaultFontSize::Large, "> " + KaiUpper(phrase));
+        draw(ptex, x, sh / 2 - 190, 0xFF, 1.2);
+        auto ntex = this->KaiText(pu::ui::DefaultFontSize::Large, KaiUpper(name));
+        const s32 nw = (s32)(tw(ntex) * 2.4);
+        const s32 nh = (s32)(th(ntex) * 2.4);
+        const s32 ny = sh / 2 - 40;
+        if(landed) {
+            // Flash on landing, then a soft glow
+            const auto since = this->kai_spin_t - this->kai_steps.back();
+            if(since < 0.35) {
+                drawer->RenderRectangleFill({ 0x5C, 0xFF, 0x8A, (u8)(120.0 * (1.0 - since / 0.35)) }, 0, 0, sw, sh);
             }
+            if(ntex != nullptr) {
+                SDL_SetTextureColorMod(ntex, 0x2E, 0xC8, 0x5A);
+                drawer->RenderTexture(ntex, x + 32 - 4, ny - 4, pu::ui::render::TextureRenderOptions(80, nw + 8, nh + 8, {}, {}, {}));
+                SDL_SetTextureColorMod(ntex, 0xFF, 0xFF, 0xFF);
+            }
+        }
+        draw(ntex, x + 32, ny, landed ? 0xFF : 0xC8, 2.4);
+        if(!landed || blink) {
+            drawer->RenderRectangleFill(KaiGreen, x + 32 + nw + 16, ny + 14, 40, nh - 28);
+        }
+        if(landed && (this->kai_spin_t - this->kai_steps.back() > 0.8)) {
+            draw(this->KaiText(pu::ui::DefaultFontSize::Small, "[A] girar de nuevo   [B] cambiar nombres"), x, sh - 130, 0x90, 1.0);
         }
     }
 
